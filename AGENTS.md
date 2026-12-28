@@ -1,6 +1,7 @@
 # Dev note
 - test build `npm run build` before making PR.
-- run `npm test` after changing `src/shogi/` or `src/search/`.
+- run `npm test` after changing `src/shogi/`, `src/search/`, `src/comments/` or `src/links/`.
+- 画面や Obsidian の API に関わる変更は、報告の前に本物の Obsidian で動作を確認する。手順は「本物の Obsidian での動作確認」を参照。
 
 # Obsidian community plugin
 
@@ -250,6 +251,68 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
 
 - Codex 環境ではブラウザツールを使ってスクリーンショットを取得する。
 - スクリーンショットのファイル（png など）はリポジトリに含めない。
+
+## 本物の Obsidian での動作確認
+
+クラウドのコンテナ(Linux、画面なし)でも、公式リリースの Obsidian を仮想ディスプレイで起動し、Playwright から操作できる。ホットキーの横取り、ライブプレビューの挙動、ビューアの作り直しなどは、`preview/` やモックでは再現できない。
+
+1. Obsidian と、プラグインを入れたテスト用 Vault を用意する。`OBS` はリポジトリの外の作業用ディレクトリにする。
+
+   ```bash
+   export OBS=/tmp/obsidian-test
+   npm run build
+   PLUGIN=$OBS/vault/.obsidian/plugins/shogi-kif-viewer
+   mkdir -p $OBS/app $OBS/home/.config/obsidian $PLUGIN
+   V=$(curl -sSfL https://raw.githubusercontent.com/obsidianmd/obsidian-releases/HEAD/desktop-releases.json | node -p 'JSON.parse(require("fs").readFileSync(0)).latestVersion')
+   curl -sSfL https://github.com/obsidianmd/obsidian-releases/releases/download/v$V/obsidian-$V.tar.gz | tar xz -C $OBS/app --strip-components=1
+   cp main.js manifest.json styles.css $PLUGIN/
+   echo '["shogi-kif-viewer"]' > $OBS/vault/.obsidian/community-plugins.json
+   echo '{"vaults":{"0123456789abcdef":{"path":"'$OBS'/vault","ts":1,"open":true}}}' > $OBS/home/.config/obsidian/obsidian.json
+   printf '# Test\n\n```kif\n1 ７六歩(77)\n2 ３四歩(33)\n```\n' > $OBS/vault/test.md
+   ```
+
+2. 起動する。終わるまで動き続けるので、バックグラウンドで実行する。
+
+   ```bash
+   HOME=$OBS/home XDG_CONFIG_HOME=$OBS/home/.config xvfb-run -a -s "-screen 0 1500x1100x24" $OBS/app/obsidian --no-sandbox --disable-gpu --remote-debugging-port=9333 > $OBS/log.txt 2>&1
+   ```
+
+3. Playwright でつなぐ。初回は Vault を信頼するか尋ねるダイアログが出て操作をふさぐので、最後のボタン(信頼してプラグインを有効化)を押す。
+
+   ```bash
+   cat > $OBS/check.js <<'EOF_CHECK'
+   const { chromium } = require('playwright');
+   (async () => {
+     const browser = await chromium.connectOverCDP('http://127.0.0.1:9333');
+     const page = browser.contexts()[0].pages().find((p) => p.url().includes('index.html'));
+     page.setDefaultTimeout(5000);
+     await page.waitForFunction(() => window.app?.workspace?.layoutReady);
+     const trust = page.locator('.mod-trust-folder button').last();
+     if (await trust.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+       await trust.click();
+       await page.keyboard.press('Escape'); // 続けて開く設定画面を閉じる
+     }
+     await page.waitForFunction(() => app.plugins.plugins['shogi-kif-viewer']);
+     // mode: 'preview' は閲覧モード、'source' はライブプレビュー
+     await page.evaluate(() => app.workspace.getLeaf(false).openFile(app.vault.getFileByPath('test.md'), { state: { mode: 'preview', source: false } }));
+     const viewer = page.locator('.workspace-leaf.mod-active .markdown-reading-view .shogi-kif').first();
+     await viewer.getByText('Forward').click();
+     console.log(await viewer.locator('.tree-node.is-current').textContent());
+     await page.screenshot({ path: `${__dirname}/check.png` });
+     await browser.close(); // 接続を切るだけで、Obsidian は終了しない
+   })().catch((error) => { console.error(error); process.exit(1); });
+   EOF_CHECK
+   node $OBS/check.js
+   ```
+
+補足:
+- ビルドし直したら `main.js` と `styles.css` をコピーし、`page.evaluate` で `app.plugins.disablePlugin('shogi-kif-viewer')`、`app.plugins.enablePlugin('shogi-kif-viewer')` の順に呼ぶと、再起動せずに反映される。
+- 閲覧モードと編集モードの DOM は同時に存在し、片方は隠れている。要素は `.markdown-reading-view` か `.markdown-source-view`(ライブプレビュー)の中から探す。
+- 閲覧モードとライブプレビューの両方で確認する。コールアウト内、埋め込み(`![[note]]`)、別ウィンドウ(`app.workspace.moveLeafToPopout`)も挙動が違う。
+- ファイルの中身は `app.vault.adapter.read(path)` で確かめる。ライブプレビューでの変更は、保存まで約2秒かかる。
+- 日本語入力は CDP の `Input.imeSetComposition` と `Input.insertText` で再現できる。
+- `app.emulateMobile(true)` でモバイル表示になる(画面が再読み込みされる)。実際のスマホでの確認の代わりにはならない。
+- 失敗を待ち続けないよう、Playwright の待ち時間は短くする。終わったら、起動した Obsidian を止める。
 
 ## References
 
