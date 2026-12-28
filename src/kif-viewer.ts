@@ -1,8 +1,10 @@
+import { CommentPanel } from './comments/comment-panel';
+import { formatMovePath } from './links/move-link';
 import type { BoardWidthMode, ControlButtonLabelMode } from './settings';
 import { BOARD_SIZE, isPromotedKind } from './shogi/board';
 import { JP_NUM_FULL, JP_NUM_KANJI } from './shogi/notation';
 import { parseSource } from './shogi/parse-source';
-import { applyMove, clonePosition, enumerateLines, gatherMoves, sideOfMove, startPosition } from './shogi/replay';
+import { applyMove, clonePosition, enumerateLines, gatherMoves, locateMove, sideOfMove, startPosition } from './shogi/replay';
 import type {
   Move, MoveRef, ParsedMove, PieceKind, Position, Side, SourceFormat, Square, VariationLine,
 } from './shogi/types';
@@ -27,12 +29,20 @@ export interface RenderKifOptions {
   sourceFormat?: SourceFormat;
   /** Adds a button that passes the displayed position to this callback. */
   onSearchPosition?: (position: Position) => void;
+  /** Lets the user edit comments. Reports whether the comment was saved. */
+  onSaveComment?: (ref: MoveRef, comment: string) => Promise<boolean>;
+  /** Adds a button that passes the displayed move, written as in links, to this callback. */
+  onCopyLink?: (movePath: string) => void;
+  /** Turns [[wikilinks]] in comments into links. */
+  onOpenLink?: (linktext: string, event: MouseEvent) => void;
+  isLinkResolved?: (linktext: string) => boolean;
 }
 
 /** Lets code outside the viewer move it to another position. */
 export interface KifViewerHandle {
   container: HTMLElement;
   goTo(ref: MoveRef): void;
+  currentRef(): MoveRef;
 }
 
 export interface MoveJumpRef {
@@ -55,7 +65,7 @@ export interface MoveTree {
   nodes: Record<string, MoveNode>;
 }
 
-type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search';
+type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search' | 'link';
 
 function resolveControlButtonLabelMode(mode?: ControlButtonLabelMode): ControlButtonLabelMode {
   return mode === 'icon-only' ? 'icon-only' : 'text-with-icon';
@@ -74,6 +84,7 @@ function getControlButtonText(
       case 'next': return '▶';
       case 'last': return '⏭';
       case 'search': return '🔍';
+      case 'link': return '🔗';
       default: return '';
     }
   }
@@ -85,6 +96,7 @@ function getControlButtonText(
     case 'next': return 'Forward ▶';
     case 'last': return 'Last ⏭';
     case 'search': return 'Search position 🔍';
+    case 'link': return 'Copy link 🔗';
     default: return '';
   }
 }
@@ -307,6 +319,19 @@ export function renderKif(
       };
     }
 
+    const onCopyLink = options?.onCopyLink;
+    if (onCopyLink) {
+      const btnLink = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'link'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Copy a link to this move',
+          title: 'Copy a link to this move, to paste into a comment',
+        },
+      });
+      btnLink.onclick = () => onCopyLink(formatMovePath(root, locateMove(root, latestMove)));
+    }
+
     const startMoveControls = toolbar.createDiv({ cls: 'start-move-control' });
     startMoveControls.createSpan({ cls: 'start-move-label', text: 'Jump to move:' });
     const startMoveInput = startMoveControls.createEl('input', {
@@ -421,7 +446,17 @@ export function renderKif(
     treeInner.appendChild(treeSvg);
 
     const commentsContainer = viewerRoot.createDiv({ cls: 'comments-container' });
-    const commentsDiv = commentsContainer.createDiv({ cls: 'meta comments' });
+    const onSaveComment = options?.onSaveComment;
+    const commentPanel = new CommentPanel(commentsContainer, {
+      save: onSaveComment && ((target, comment) => (
+        onSaveComment(locateMove(root, target === root ? undefined : target as ParsedMove), comment)
+      )),
+      openLink: options?.onOpenLink,
+      isLinkResolved: options?.isLinkResolved,
+      onEditStart: stopAutoplay,
+      onKeyboardExit: () => container.focus({ preventScroll: true }),
+    });
+    renderChild.register(() => commentPanel.commit());
 
     let activeTree: MoveTree | null = null;
     if (boardWidthMode === 'auto') {
@@ -585,14 +620,6 @@ export function renderKif(
         .filter(Boolean)
         .join(' / ');
       meta.setText(info);
-    }
-
-    function updateComments() {
-      commentsDiv.empty();
-      if (latestMove?.comment) {
-        const pre = commentsDiv.createEl('pre');
-        pre.textContent = latestMove.comment;
-      }
     }
 
     function jumpTo(line: VariationLine, moveIndex: number) {
@@ -876,7 +903,7 @@ export function renderKif(
       renderBoard();
       renderHands();
       updateMeta();
-      updateComments();
+      commentPanel.show(latestMove ?? root);
       if (isPlaying && currentMoveIdx >= currentLine.moves.length) {
         stopAutoplay();
       }
@@ -1021,5 +1048,6 @@ export function renderKif(
         const line = enumerateLines(root)[lineIndex];
         if (line) jumpTo(line, moveIndex);
       },
+      currentRef: () => ({ lineIndex: enumerateLines(root).indexOf(currentLine), moveIndex: currentMoveIdx - 1 }),
     };
 }

@@ -195,9 +195,9 @@ test('finds shogi blocks in notes, quotes and lists but not inside other blocks'
     '```',
   ].join('\r\n');
   assert.deepStrictEqual(extractShogiBlocks(markdown), [
-    { format: 'kif', text: '1 ７六歩(77)', line: 1 },
-    { format: 'sfen', text: ' 9/9/9 b -', line: 10 },
-    { format: 'bod', text: '  後手番', line: 14 },
+    { format: 'kif', text: '1 ７六歩(77)', line: 1, indent: '' },
+    { format: 'sfen', text: ' 9/9/9 b -', line: 10, indent: '> ' },
+    { format: 'bod', text: '  後手番', line: 14, indent: '  ' },
   ]);
   assert.strictEqual(sourceKey('bod', '  後手番\n'), sourceKey('bod', '後手番'));
 });

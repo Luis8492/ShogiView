@@ -526,6 +526,39 @@ align-self: stretch;
   width: 100%;
 }
 
+.shogi-kif .comments.is-editable {
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: text;
+}
+
+.shogi-kif .comments.is-editable:hover {
+  background-color: var(--background-modifier-hover, rgba(0, 0, 0, 0.05));
+}
+
+.shogi-kif .comments.is-editable:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus, currentColor);
+}
+
+.shogi-kif .comment-editor {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+.shogi-kif .comment-placeholder,
+.shogi-kif .comment-hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 0.85em);
+}
+
+.shogi-kif .comment-hint {
+  margin-top: 4px;
+}
+
 .shogi-kif .tree-inner {
     display: block;
     position: relative;

@@ -122,7 +122,7 @@ const sampleKif = `# ----  ぴよ将棋 棋譜ファイル  ----
    1 ７六歩(77)        ( 0:12/00:00:12)
    2 ３四歩(33)        ( 0:05/00:00:05)
    3 ６六歩(67)        ( 0:01/00:00:13)
-*角道ふさぐ
+*角道ふさぐ。[[矢倉の組み方]]と[[対局ノート#変化38手/42手|この局面]]も参照
 
 変化：3手
    3 ２六歩(27)        ( 0:02/00:00:14)
@@ -140,6 +140,13 @@ try {
   });
   const viewer = renderKif(sampleKif, root, {
     onSearchPosition: (position) => panel.loadPosition(position),
+    onSaveComment: async (ref, comment) => {
+      console.log('Save comment', ref, comment);
+      return true;
+    },
+    onCopyLink: (movePath) => console.log('Copy link', movePath),
+    onOpenLink: (linktext) => console.log('Open link', linktext),
+    isLinkResolved: (linktext) => linktext.startsWith('対局ノート'),
   });
   (window as typeof window & { app?: typeof mockApp }).app = mockApp;
 } catch (error) {
