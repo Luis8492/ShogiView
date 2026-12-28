@@ -7,6 +7,7 @@
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
+    "test": "node scripts/unit-tests.mjs",
     "ui:serve": "node scripts/ui-serve.mjs",
     "ui:screenshot": "playwright test --config playwright.config.ts"
   },

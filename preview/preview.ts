@@ -1,4 +1,6 @@
 import { renderKif } from '../src/kif-viewer';
+import { PositionIndex, indexGame } from '../src/search/position-index';
+import { SearchPanel } from '../src/search/search-panel';
 
 type CreateElOptions = {
   cls?: string | string[];
@@ -102,7 +104,8 @@ const mockApp = {
 installDomHelpers();
 
 const root = document.getElementById('shogi-preview-root');
-if (!root) {
+const searchRoot = document.getElementById('shogi-preview-search');
+if (!root || !searchRoot) {
   throw new Error('Preview root element not found.');
 }
 
@@ -128,7 +131,16 @@ const sampleKif = `# ----  ぴよ将棋 棋譜ファイル  ----
 `;
 
 try {
-  renderKif(sampleKif, root);
+  const index = new PositionIndex();
+  index.set('sample.md', [indexGame({ path: 'sample.md', blockIndex: 0 }, sampleKif, 'kif')]);
+  const panel = new SearchPanel(searchRoot, {
+    index,
+    refresh: async () => {},
+    open: (_game, run) => viewer.goTo(run),
+  });
+  const viewer = renderKif(sampleKif, root, {
+    onSearchPosition: (position) => panel.loadPosition(position),
+  });
   (window as typeof window & { app?: typeof mockApp }).app = mockApp;
 } catch (error) {
   const message = error instanceof Error ? error.message : 'Unknown error';

@@ -30,6 +30,12 @@
 * Jump to any move number
 * Autoplay from any selected position
 
+### Position Search
+
+* Find every game in the vault that reaches a position, including positions inside KIF records and their variations
+* Match the whole board, or only the squares you choose
+* Searches `kif`, `sfen`, `bod`, and `csa` code blocks and standalone `.kif` / `.kifu` files
+
 ### Variation Tree
 
 * SVG-based variation tree displayed below the board
@@ -149,6 +155,31 @@ P-00FU
 
 Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 
+### Searching for a position
+
+1. Start from a position in one of these ways:
+   * Select **Search position 🔍** in a viewer to use the position it is showing, at any move or variation.
+   * Run the command **Open position search** (or select its ribbon icon), then paste an SFEN or place pieces yourself.
+2. Choose the squares that matter. A loaded position starts with the whole board selected; to search for a shape such as a castle, select **Deselect all** first.
+   * Select a square to turn its condition on or off. Highlighted squares must match, and `×` means the square must be empty. Other squares can be anything.
+   * Shift-click to apply the state of the last selected square to the whole rectangle between the two.
+3. Change the position if needed:
+   * Drag pieces between the board, the hands, and the column of unused pieces on the right. With touch, hold a piece briefly before moving it.
+   * **Clear board** moves every piece to the column. **Reset board** sets up the starting position of an even game with no squares selected.
+   * Instead of dragging, you can select a piece in hand or in the column, then select where to put it.
+   * Right-click a piece to promote it or change its side. **Switch side** and **Promote** do the same for the last selected square.
+4. Adjust the other conditions if needed:
+   * **Pieces in hand**: ignore them (default), require at least the given counts, or require exactly those counts.
+   * **Side to move**: either side (default), sente, or gote.
+   * **Also match with sides swapped** (on by default): also find the same shape on the opposite side of the board.
+5. Select a result to open the record at that move. Consecutive matches are grouped, for example **Moves 24–61**. Hold Ctrl (Cmd on macOS) to open it in a new tab.
+
+The first search of a session reads the notes in the vault. After that, only changed files are read again. The index is kept in memory and nothing is written to your vault or sent anywhere.
+
+### Standalone KIF files
+
+`.kif` and `.kifu` files in the vault open in the same viewer, read-only. Both UTF-8 and Shift_JIS are supported.
+
 ### Settings
 
 You can change viewer display settings from **Settings → Community plugins → ShogiView**:
@@ -177,10 +208,13 @@ When board width changes, cell size is scaled and piece text (including captured
   * Same-square moves (`同`)
   * Drops (`打`)
   * Promotions (`成`) and non-promotions (`不成`)
+  * Promoted pieces written as `龍` / `竜`, `成銀` / `全`, `成桂` / `圭`, `成香` / `杏`
   * Original coordinates `(27)`
   * Time notation `( 0:12/00:00:12)`
 * Comment lines starting with `*` are attached to the preceding move
 * Variations defined by `変化：n手` are expanded into a move tree
+* Handicap games (`手合割`, from `香落ち` to `十枚落ち`) start from the reduced board with gote (上手) to move
+* A board diagram at the top of the record sets the starting position
 * Initial position can be set with:
 
   * `初期表示手：15`
@@ -221,6 +255,12 @@ npm run build
 ```
 
 Copy the generated artifacts into your Obsidian vault to test.
+
+### Unit Tests
+
+```bash
+npm test
+```
 
 ---
 

@@ -584,3 +584,278 @@ align-self: stretch;
     font-weight: bold;
     fill: var(--text-on-accent);
 }
+
+/* Standalone KIF files */
+.workspace-leaf-content[data-type="shogi-kif-file"] .shogi-kif {
+  height: auto;
+}
+
+/* Position search */
+.shogi-search {
+  --shogi-search-condition-bg: hsla(var(--interactive-accent-hsl, 254, 80%, 68%), 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.shogi-search-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shogi-search button {
+  height: auto;
+  padding: 4px 8px;
+}
+.shogi-search button.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.shogi-search-sfen {
+  display: flex;
+  gap: 6px;
+}
+.shogi-search-sfen input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.shogi-search-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller, 0.8em);
+}
+.shogi-search-error:empty {
+  display: none;
+}
+.shogi-search-hint,
+.shogi-search-status,
+.shogi-search-result-details {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 0.8em);
+}
+.shogi-search-stock {
+  display: flex;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+}
+.shogi-search-stock.is-vertical {
+  flex-direction: column;
+}
+.shogi-search-hand-side {
+  flex: 0 0 1.6em;
+  align-self: center;
+  text-align: center;
+}
+.shogi-search .shogi-search-stock-piece {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shogi-search .shogi-search-stock:not(.is-vertical) .shogi-search-stock-piece {
+  height: 30px;
+}
+.shogi-search .shogi-search-stock-piece:hover {
+  background-color: var(--background-modifier-hover);
+}
+.shogi-search .shogi-search-stock-piece.is-empty {
+  opacity: 0.35;
+}
+.shogi-search-stock-count {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+.shogi-search-stock.is-ignored .shogi-search-hand-side,
+.shogi-search .shogi-search-stock.is-ignored .shogi-search-stock-piece,
+.shogi-search-stock.is-ignored .shogi-search-stock-count {
+  color: var(--text-faint);
+}
+.shogi-search .shogi-search-stock .shogi-search-stock-piece.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.shogi-search-stock .shogi-search-stock-piece.is-active .shogi-search-stock-count {
+  color: inherit;
+}
+.shogi-search-board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 6px;
+}
+.shogi-search .is-draggable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.shogi-search-editor.is-dragging,
+.shogi-search-editor.is-dragging .is-draggable {
+  cursor: grabbing;
+}
+.shogi-search .is-dragged .shogi-search-piece {
+  opacity: 0.3;
+}
+.shogi-search .is-drop-target {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+.shogi-search-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-size: 1.6em;
+  line-height: 1;
+  color: var(--text-normal);
+  text-shadow: 0 1px 3px var(--background-primary);
+}
+.shogi-search-board,
+.shogi-search-diagram-board {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  border: 1px solid var(--text-muted);
+  background-color: var(--background-primary);
+}
+.shogi-search .shogi-search-cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 0.5px var(--background-modifier-border-hover, #999);
+  background-color: transparent;
+  color: var(--text-faint);
+  font-size: 1.05em;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shogi-search .shogi-search-cell.is-active {
+  background-color: var(--shogi-search-condition-bg);
+  color: var(--text-normal);
+}
+.shogi-search .shogi-search-cell.is-last-touched {
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+}
+.shogi-search .shogi-search-cell:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+.shogi-search-empty-mark {
+  color: var(--text-muted);
+  font-size: 0.7em;
+}
+.shogi-search-piece {
+  display: inline-block;
+}
+.shogi-search-piece.is-gote {
+  transform: rotate(180deg);
+}
+.shogi-search-cell.is-active .shogi-search-piece.is-promoted,
+.shogi-search-diagram .shogi-search-piece.is-promoted {
+  color: var(--text-error);
+}
+.shogi-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shogi-search-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.shogi-search-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-ui-smaller, 0.8em);
+}
+.shogi-search-option select {
+  width: 100%;
+}
+.shogi-search-swapped {
+  display: flex;
+  align-items: center;
+  font-size: var(--font-ui-smaller, 0.8em);
+}
+.shogi-search-status {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+.shogi-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shogi-search-result {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.shogi-search .shogi-search-diagram {
+  flex: 0 0 auto;
+  display: block;
+  padding: 2px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  text-align: start;
+}
+.shogi-search .shogi-search-diagram:hover {
+  background-color: var(--background-modifier-hover);
+}
+.shogi-search-diagram-board {
+  width: 126px;
+}
+.shogi-search-diagram-cell {
+  height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: inset 0 0 0 0.5px var(--background-modifier-border);
+}
+.shogi-search-diagram-hand {
+  font-size: 10px;
+  line-height: 1.4;
+  max-width: 126px;
+  white-space: normal;
+}
+.shogi-search-result-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shogi-search-result-title {
+  font-weight: var(--font-semibold, 600);
+  overflow-wrap: anywhere;
+}
+.shogi-search-runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.shogi-search .shogi-search-runs button {
+  padding: 2px 6px;
+  font-size: var(--font-ui-smaller, 0.8em);
+}

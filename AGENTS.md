@@ -1,5 +1,6 @@
 # Dev note
 - test build `npm run build` before making PR.
+- run `npm test` after changing `src/shogi/` or `src/search/`.
 
 # Obsidian community plugin
 
@@ -254,6 +255,8 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
 
 - Obsidian sample plugin: https://github.com/obsidianmd/obsidian-sample-plugin
 - API documentation: https://docs.obsidian.md
+  - Source of the same pages, for environments that cannot reach the site: https://github.com/obsidianmd/obsidian-developer-docs (clone it and search under `en/`)
+  - Latest type definitions: https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts
 - Developer policies: https://docs.obsidian.md/Developer+policies
 - Plugin guidelines: https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines
 - Style guide: https://help.obsidian.md/style-guide
