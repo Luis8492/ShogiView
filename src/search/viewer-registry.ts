@@ -31,13 +31,19 @@ function isAt({ path, key, lines }: ViewerLocation, target: RecordLocation): boo
   return lines === null || target.line === null || (lines.start <= target.line && target.line <= lines.end);
 }
 
+function passFocus(from: HTMLElement, to: HTMLElement): void {
+  if (from.ownerDocument.activeElement !== from) return;
+  // The new viewer is not in the document yet.
+  window.requestAnimationFrame(() => to.focus({ preventScroll: true }));
+}
+
 /**
  * Moves viewers to a position chosen elsewhere, such as in the search results. The viewer may already be
  * on screen, or Obsidian may create it some time later, so a request stays valid for a short while.
  */
 export class ViewerRegistry {
   private readonly viewers = new Set<LiveViewer>();
-  private pending: { target: RecordLocation; getRef: () => MoveRef; expires: number } | null = null;
+  private pending: { target: RecordLocation; getRef: () => MoveRef; expires: number; replaced?: KifViewerHandle } | null = null;
 
   /** Adds a viewer and returns the function that removes it. */
   add(handle: KifViewerHandle, locate: () => ViewerLocation): () => void {
@@ -45,6 +51,7 @@ export class ViewerRegistry {
     this.viewers.add(viewer);
     if (this.pending && Date.now() < this.pending.expires && isAt(locate(), this.pending.target)) {
       handle.goTo(this.pending.getRef());
+      if (this.pending.replaced) passFocus(this.pending.replaced.container, handle.container);
     }
     return () => this.viewers.delete(viewer);
   }
@@ -58,13 +65,13 @@ export class ViewerRegistry {
 
   /**
    * Obsidian replaces a viewer when the text of its record changes. This gives the new viewer the
-   * position the old one was showing at the end.
+   * position the old one was showing at the end, and the keyboard focus if the old one had it.
    */
   handOver(handle: KifViewerHandle, target: RecordLocation): void {
-    this.setPending(target, () => handle.currentRef());
+    this.setPending(target, () => handle.currentRef(), handle);
   }
 
-  private setPending(target: RecordLocation, getRef: () => MoveRef): void {
-    this.pending = { target, getRef, expires: Date.now() + PENDING_LIFETIME_MS };
+  private setPending(target: RecordLocation, getRef: () => MoveRef, replaced?: KifViewerHandle): void {
+    this.pending = { target, getRef, replaced, expires: Date.now() + PENDING_LIFETIME_MS };
   }
 }

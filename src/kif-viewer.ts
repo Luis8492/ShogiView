@@ -36,6 +36,8 @@ export interface RenderKifOptions {
   /** Turns [[wikilinks]] in comments into links. */
   onOpenLink?: (linktext: string, event: MouseEvent) => void;
   isLinkResolved?: (linktext: string) => boolean;
+  /** Runs when the comment editor gets the focus. The returned function runs when it loses the focus. */
+  suspendHotkeys?: () => () => void;
 }
 
 /** Lets code outside the viewer move it to another position. */
@@ -454,6 +456,7 @@ export function renderKif(
       openLink: options?.onOpenLink,
       isLinkResolved: options?.isLinkResolved,
       onEditStart: stopAutoplay,
+      suspendHotkeys: options?.suspendHotkeys,
       onKeyboardExit: () => container.focus({ preventScroll: true }),
     });
     renderChild.register(() => commentPanel.commit());

@@ -131,7 +131,11 @@ test('gives the viewer that replaces another its position', () => {
   const registry = new ViewerRegistry();
   const viewer = (ref: MoveRef) => {
     const state = { ref };
-    const handle = { goTo: (next: MoveRef) => { state.ref = next; }, currentRef: () => state.ref } as KifViewerHandle;
+    const handle: KifViewerHandle = {
+      container: { ownerDocument: {} } as HTMLElement,
+      goTo: (next) => { state.ref = next; },
+      currentRef: () => state.ref,
+    };
     return { state, handle };
   };
   const old = viewer({ lineIndex: 1, moveIndex: 2 });

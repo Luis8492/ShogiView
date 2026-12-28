@@ -11,6 +11,8 @@ export interface CommentPanelOptions {
   openLink?: (linktext: string, event: MouseEvent) => void;
   isLinkResolved?: (linktext: string) => boolean;
   onEditStart?: () => void;
+  /** Keeps the app from handling keys while the editor has the focus. Returns the function that ends this. */
+  suspendHotkeys?: () => () => void;
   /** Runs when the keyboard was used to leave the editor. */
   onKeyboardExit?: () => void;
 }
@@ -20,6 +22,7 @@ export class CommentPanel {
   private readonly el: HTMLElement;
   private target: Commented | null = null;
   private editing: { target: Commented; textarea: HTMLTextAreaElement } | null = null;
+  private resumeHotkeys: (() => void) | null = null;
   /** Text that could not be saved, so that it is not lost. */
   private readonly drafts = new WeakMap<Commented, string>();
 
@@ -54,7 +57,7 @@ export class CommentPanel {
   commit(): void {
     if (!this.editing) return;
     const { target, textarea } = this.editing;
-    this.editing = null;
+    this.endEditing();
     const previous = target.comment;
     const comment = normalizeComment(textarea.value);
     this.drafts.delete(target);
@@ -76,8 +79,18 @@ export class CommentPanel {
 
   private cancel(): void {
     if (this.editing) this.drafts.delete(this.editing.target);
-    this.editing = null;
+    this.endEditing();
     this.render();
+  }
+
+  private endEditing(): void {
+    this.editing = null;
+    this.releaseKeys();
+  }
+
+  private releaseKeys(): void {
+    this.resumeHotkeys?.();
+    this.resumeHotkeys = null;
   }
 
   private startEditing(): void {
@@ -97,7 +110,12 @@ export class CommentPanel {
     textarea.addEventListener('input', fitRows);
     textarea.addEventListener('click', (event) => event.stopPropagation());
     textarea.addEventListener('keydown', (event) => this.handleEditorKey(event));
+    textarea.addEventListener('focus', () => {
+      this.releaseKeys();
+      this.resumeHotkeys = this.options.suspendHotkeys?.() ?? null;
+    });
     textarea.addEventListener('blur', () => {
+      this.releaseKeys();
       // When the whole window loses the focus, the text area stays the active element: keep editing.
       if (textarea.ownerDocument.activeElement !== textarea) this.commit();
     });
@@ -106,11 +124,12 @@ export class CommentPanel {
   }
 
   private handleEditorKey(event: KeyboardEvent): void {
+    // In live preview the text area is inside the editor of the note, which would react to keys such as Esc.
+    event.stopPropagation();
     if (event.isComposing) return; // Enter and Esc belong to the input method.
     const isSave = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
     if (!isSave && event.key !== 'Escape') return;
     event.preventDefault();
-    event.stopPropagation();
     if (isSave) this.commit();
     else this.cancel();
     this.options.onKeyboardExit?.();

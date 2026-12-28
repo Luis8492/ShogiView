@@ -1,4 +1,4 @@
-import { App, MarkdownRenderChild, Notice, TFile } from 'obsidian';
+import { App, MarkdownRenderChild, Notice, Scope, TFile } from 'obsidian';
 
 import { applyLineEdit, editComment } from './comments/edit-comment';
 import type { LineEdit } from './comments/edit-comment';
@@ -49,6 +49,12 @@ export class RecordViewer {
       onCopyLink: linkable ? (movePath) => void this.copyLink(linkable, movePath) : undefined,
       onOpenLink: (linktext, event) => this.openLink(linktext, event),
       isLinkResolved: (linktext) => findLinkedFile(app, linktext, this.path) !== null,
+      suspendHotkeys: () => {
+        // Hotkeys such as Ctrl+B would change the note behind the comment, and Ctrl+Enter would not arrive.
+        const scope = new Scope();
+        app.keymap.pushScope(scope);
+        return () => app.keymap.popScope(scope);
+      },
     });
     child.register(viewers.add(this.handle, () => ({ path: this.path, key: this.key, lines: record.getLines() })));
   }
