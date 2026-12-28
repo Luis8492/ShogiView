@@ -165,6 +165,7 @@ Click inside the viewer (or its controls) once to enable keyboard shortcuts.
    * Shift-click to apply the state of the last selected square to the whole rectangle between the two.
 3. Change the position if needed:
    * Drag pieces between the board, the hands, and the column of unused pieces on the right. With touch, hold a piece briefly before moving it.
+   * **Clear board** moves every piece to the column. **Reset board** sets up the starting position of an even game with no squares selected.
    * Instead of dragging, you can select a piece in hand or in the column, then select where to put it.
    * Right-click a piece to promote it or change its side. **Switch side** and **Promote** do the same for the last selected square.
 4. Adjust the other conditions if needed:

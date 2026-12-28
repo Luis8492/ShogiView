@@ -137,6 +137,16 @@ test('moves pieces between the board, hands and the box', () => {
   assert.ok(!state.movePiece({ type: 'hand', side: 'B', kind: '歩' }, { type: 'square', square: 1 })); // 持っていない駒
 });
 
+test('resetting sets up the starting position without conditions', () => {
+  const state = new QueryState();
+  state.movePiece({ type: 'box', kind: '角' }, { type: 'hand', side: 'B' });
+  state.reset();
+  assert.ok(isEmptyQuery(state.toQuery()));
+  assert.deepStrictEqual([state.handCount('B', '角'), state.boxCount('歩'), state.boxCount('玉')], [0, 0, 0]);
+  state.setAllConditions(true);
+  assert.deepStrictEqual(runs(state), [[0, 0, 0, false]]);
+});
+
 test('a condition moves along with its piece', () => {
   const state = new QueryState();
   state.loadPosition(parseSfen(START));

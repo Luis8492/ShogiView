@@ -1,4 +1,4 @@
-import { BOARD_SIZE, demoteKind, oppositeSide, promoteKind } from '../shogi/board';
+import { BOARD_SIZE, demoteKind, emptyHands, initialBoard, oppositeSide, promoteKind } from '../shogi/board';
 import type { Piece, PieceKind, Position, Side } from '../shogi/types';
 import {
   EMPTY_CODE, HAND_KINDS, RECORD_SIZE, SQUARE_COUNT, decodePiece, encodePiece, encodePosition, handOffset,
@@ -53,6 +53,12 @@ export class QueryState {
     this.cells = Array.from({ length: SQUARE_COUNT }, () => ({ code: EMPTY_CODE, isCondition: false }));
     this.hands = { B: HAND_KINDS.map(() => 0), W: HAND_KINDS.map(() => 0) };
     this.setActive(null);
+  }
+
+  /** Sets up the starting position without conditions, since as a condition it would match nearly every game. */
+  reset(): void {
+    this.loadPosition({ board: initialBoard(), hands: emptyHands(), turn: 'B' });
+    this.setAllConditions(false);
   }
 
   /** Loads a position with every square as a condition. The other options stay as they are. */

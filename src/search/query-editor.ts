@@ -218,6 +218,7 @@ export class QueryEditor {
     action('Select all', () => this.state.setAllConditions(true));
     action('Deselect all', () => this.state.setAllConditions(false));
     action('Clear board', () => this.state.clear());
+    action('Reset board', () => this.state.reset());
 
     // The same as right-clicking, for touch and keyboard.
     const square = this.state.activeSquare;
