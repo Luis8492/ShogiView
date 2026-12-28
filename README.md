@@ -160,14 +160,18 @@ Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 1. Start from a position in one of these ways:
    * Select **Search position 🔍** in a viewer to use the position it is showing, at any move or variation.
    * Run the command **Open position search** (or select its ribbon icon), then paste an SFEN or place pieces yourself.
-2. A loaded position matches exactly. To search for a shape such as a castle, select **Deselect all**, then select only the squares that matter.
-   * Highlighted squares must match. `×` means the square must be empty. Other squares can be anything.
-   * Open **Place pieces** to put other pieces on the board.
-3. Adjust the other conditions if needed:
-   * **Pieces in hand**: ignore them, require at least the given counts, or require exactly those counts.
-   * **Side to move**: either side, sente, or gote.
+2. Choose the squares that matter. A loaded position starts with the whole board selected; to search for a shape such as a castle, select **Deselect all** first.
+   * Select a square to turn its condition on or off. Highlighted squares must match, and `×` means the square must be empty. Other squares can be anything.
+   * Shift-click to apply the state of the last selected square to the whole rectangle between the two.
+3. Change the position if needed:
+   * Drag pieces between the board, the hands, and the column of unused pieces on the right. With touch, hold a piece briefly before moving it.
+   * Instead of dragging, you can select a piece in hand or in the column, then select a square.
+   * Right-click a piece to promote it or change its side. **Switch side** and **Promote** do the same for the last selected square.
+4. Adjust the other conditions if needed:
+   * **Pieces in hand**: ignore them (default), require at least the given counts, or require exactly those counts.
+   * **Side to move**: either side (default), sente, or gote.
    * **Also match with sides swapped**: also find the same shape on the opposite side of the board.
-4. Select a result to open the record at that move. Consecutive matches are grouped, for example **Moves 24–61**. Hold Ctrl (Cmd on macOS) to open it in a new tab.
+5. Select a result to open the record at that move. Consecutive matches are grouped, for example **Moves 24–61**. Hold Ctrl (Cmd on macOS) to open it in a new tab.
 
 The first search of a session reads the notes in the vault. After that, only changed files are read again. The index is kept in memory and nothing is written to your vault or sent anywhere.
 

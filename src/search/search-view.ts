@@ -1,12 +1,13 @@
 import { ItemView, WorkspaceLeaf, debounce } from 'obsidian';
 
+import { SEARCH_ICON } from '../icons';
 import type { Position } from '../shogi/types';
 import { SearchPanel, SearchPanelDeps } from './search-panel';
 
 export const SEARCH_VIEW_TYPE = 'shogi-position-search';
 
 export class SearchView extends ItemView {
-  override icon = 'grid-3x3';
+  override icon = SEARCH_ICON;
   private panel: SearchPanel | null = null;
 
   /** Repeats the search after the vault changed, once a burst of changes is over. */

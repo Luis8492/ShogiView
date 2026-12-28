@@ -11,8 +11,7 @@ export const RECORD_SIZE = TURN_OFFSET + 1;
 
 export const EMPTY_CODE = 0;
 const GOTE_BIT = 16;
-/** Every kind of piece, in the order of the piece codes. */
-export const PIECE_KINDS: PieceKind[] = [
+const PIECE_KINDS: PieceKind[] = [
   '歩', '香', '桂', '銀', '金', '角', '飛', '玉', 'と', '成香', '成桂', '成銀', '馬', '龍',
 ];
 const KIND_CODES = new Map<PieceKind, number>([

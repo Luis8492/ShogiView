@@ -1,31 +1,44 @@
-import { BOARD_SIZE } from '../shogi/board';
+import { BOARD_SIZE, isPromotedKind, promoteKind } from '../shogi/board';
 import { JP_NUM_FULL, JP_NUM_KANJI } from '../shogi/notation';
 import { parseSfen } from '../shogi/sfen';
 import type { PieceKind, Position, Side } from '../shogi/types';
-import { EMPTY_CODE, HAND_KINDS, PIECE_KINDS, SQUARE_COUNT, decodePiece, encodePiece } from './encoding';
+import { DragController } from './drag-controller';
+import { HAND_KINDS, SQUARE_COUNT, decodePiece } from './encoding';
 import { renderPiece } from './piece-text';
 import type { HandMode } from './query';
-import { EditTool, QueryState } from './query-state';
-
-const MAX_IN_HAND: Partial<Record<PieceKind, number>> = { 飛: 2, 角: 2, 歩: 18 };
+import { BOX_KINDS, DropZone, PieceSpot, QueryState } from './query-state';
 
 interface SelectOption<T extends string> {
   value: T;
   label: string;
 }
 
+interface ButtonOptions {
+  label?: string;
+  focusKey?: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  cls?: string;
+}
+
+function isSameSpot(a: PieceSpot | null, b: PieceSpot): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** The part of the search panel where the conditions are set. */
 export class QueryEditor {
   private readonly state = new QueryState();
-  private tool: EditTool = 'toggle';
-  private paletteSide: Side = 'B';
-  private errorText = '';
-  private isPaletteOpen = true;
+  private readonly drag: DragController<PieceSpot, DropZone>;
+  /** Piece in hand or in the box that the next selected square receives, for use without dragging. */
+  private pickedPiece: PieceSpot | null = null;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly onChange: () => void,
   ) {
+    this.drag = new DragController(container, (spot, zone) => {
+      if (this.state.movePiece(spot, zone)) this.changed();
+    });
     this.render();
   }
 
@@ -35,13 +48,11 @@ export class QueryEditor {
 
   loadPosition(position: Position): void {
     this.state.loadPosition(position);
-    this.tool = 'toggle';
-    this.isPaletteOpen = false; // Leaves more room for the results.
     this.changed();
   }
 
   private changed(): void {
-    this.errorText = '';
+    this.pickedPiece = null;
     this.render();
     this.onChange();
   }
@@ -51,10 +62,11 @@ export class QueryEditor {
     this.container.empty();
     this.renderSfenInput();
     this.renderHand('W');
-    this.renderBoard();
+    const boardRow = this.container.createDiv({ cls: 'shogi-search-board-row' });
+    this.renderBoard(boardRow);
+    this.renderBox(boardRow);
     this.renderHand('B');
     this.renderActions();
-    this.renderPalette();
     this.renderOptions();
     // Rendering replaces the elements, so give the keyboard focus back to the same control.
     if (focusKey) this.container.querySelector<HTMLElement>(`[data-focus-key="${focusKey}"]`)?.focus();
@@ -63,16 +75,17 @@ export class QueryEditor {
   private button(
     parent: HTMLElement,
     text: string,
-    onClick: () => void,
-    { label, pressed, cls }: { label?: string; pressed?: boolean; cls?: string } = {},
+    onClick: (event: MouseEvent) => void,
+    { label, focusKey, pressed, disabled, cls }: ButtonOptions = {},
   ): HTMLButtonElement {
-    const el = parent.createEl('button', { text, attr: { type: 'button', 'data-focus-key': label ?? text } });
+    const el = parent.createEl('button', { text, attr: { type: 'button', 'data-focus-key': focusKey ?? text } });
     if (label) el.setAttr('aria-label', label);
     if (cls) el.addClass(cls);
     if (pressed !== undefined) {
       el.setAttr('aria-pressed', String(pressed));
       el.toggleClass('is-active', pressed);
     }
+    el.disabled = disabled ?? false;
     el.onclick = onClick;
     return el;
   }
@@ -87,107 +100,137 @@ export class QueryEditor {
       try {
         this.loadPosition(parseSfen(input.value));
       } catch {
-        this.errorText = 'This is not a valid SFEN.';
-        error.setText(this.errorText);
+        error.setText('This is not a valid SFEN.');
       }
     };
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.isComposing) load();
     });
     this.button(row, 'Load', load);
-    const error = this.container.createDiv({ cls: 'shogi-search-error', text: this.errorText });
+    const error = this.container.createDiv({ cls: 'shogi-search-error' });
+  }
+
+  /** A piece in hand or in the box: drag it, or select it and then a square. */
+  private renderStockPiece(parent: HTMLElement, spot: PieceSpot & { kind: PieceKind }, label: string): HTMLElement {
+    const piece = this.state.pieceAt(spot);
+    const el = this.button(parent, '', () => {
+      this.pickedPiece = isSameSpot(this.pickedPiece, spot) ? null : spot;
+      this.render();
+    }, {
+      label,
+      focusKey: label,
+      pressed: isSameSpot(this.pickedPiece, spot),
+      disabled: !piece,
+      cls: 'shogi-search-stock-piece',
+    });
+    renderPiece(el, { side: spot.type === 'hand' ? spot.side : 'B', kind: spot.kind });
+    if (piece) this.drag.addSource(el, spot);
+    return el;
   }
 
   private renderHand(side: Side): void {
-    if (this.state.handMode === 'ignore') return;
     const row = this.container.createDiv({ cls: 'shogi-search-hand' });
-    row.createSpan({ cls: 'shogi-search-hand-side', text: side === 'B' ? '▲' : '△' });
-    HAND_KINDS.forEach((kind, kindIndex) => {
-      const cell = row.createEl('label', { cls: 'shogi-search-hand-piece' });
-      cell.createSpan({ text: kind });
-      const max = MAX_IN_HAND[kind] ?? 4;
+    row.toggleClass('is-ignored', this.state.handMode === 'ignore');
+    this.drag.addTarget(row, { type: 'hand', side });
+    const mark = side === 'B' ? '▲' : '△';
+    row.createSpan({ cls: 'shogi-search-hand-side', text: mark });
+    for (const kind of HAND_KINDS) {
+      const count = this.state.handCount(side, kind);
+      const cell = row.createDiv({ cls: 'shogi-search-hand-piece' });
+      this.renderStockPiece(cell, { type: 'hand', side, kind }, `${mark}${kind} in hand`);
       const input = cell.createEl('input', {
         attr: {
-          type: 'number', min: '0', max: String(max), inputmode: 'numeric', 'data-focus-key': `hand-${side}-${kind}`,
+          type: 'number',
+          min: '0',
+          max: String(count + this.state.boxCount(kind)),
+          inputmode: 'numeric',
+          'aria-label': `Number of ${mark}${kind} in hand`,
+          'data-focus-key': `count-${side}-${kind}`,
         },
       });
-      input.value = String(this.state.hands[side][kindIndex]);
+      input.value = String(count);
       input.addEventListener('change', () => {
-        const count = Math.max(0, Math.min(max, Math.floor(Number(input.value)) || 0));
-        this.state.hands[side][kindIndex] = count;
+        this.state.setHandCount(side, kind, Number(input.value));
         this.changed();
       });
+    }
+  }
+
+  private renderBoard(parent: HTMLElement): void {
+    const board = parent.createDiv({ cls: 'shogi-search-board' });
+    board.setAttr('role', 'group');
+    board.setAttr('aria-label', 'Position to search for');
+    for (let square = 0; square < SQUARE_COUNT; square++) this.renderSquare(board, square);
+  }
+
+  private renderSquare(board: HTMLElement, square: number): void {
+    const { code, isCondition } = this.state.cells[square];
+    const piece = decodePiece(code);
+    const file = JP_NUM_FULL[BOARD_SIZE - 1 - (square % BOARD_SIZE)];
+    const rank = JP_NUM_KANJI[Math.floor(square / BOARD_SIZE)];
+    const content = piece ? `${piece.side === 'B' ? '▲' : '△'}${piece.kind}` : 'empty';
+    const cell = this.button(board, '', (event) => {
+      if (this.pickedPiece) this.state.movePiece(this.pickedPiece, { type: 'square', square });
+      else if (event.shiftKey) this.state.extendConditions(square);
+      else this.state.toggleCondition(square);
+      this.changed();
+    }, {
+      label: `${file}${rank} ${content}`, focusKey: `square-${square}`, pressed: isCondition, cls: 'shogi-search-cell',
+    });
+    cell.toggleClass('is-last-touched', square === this.state.activeSquare);
+    this.drag.addTarget(cell, { type: 'square', square });
+    if (!piece) {
+      if (isCondition) cell.createSpan({ cls: 'shogi-search-empty-mark', text: '×' });
+      return;
+    }
+    renderPiece(cell, piece);
+    this.drag.addSource(cell, { type: 'square', square });
+    cell.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      if ((event as PointerEvent).pointerType === 'touch') return; // A long press picks the piece up.
+      this.state.turnOver(square);
+      this.changed();
     });
   }
 
-  private renderBoard(): void {
-    const board = this.container.createDiv({ cls: 'shogi-search-board' });
-    board.setAttr('role', 'group');
-    board.setAttr('aria-label', 'Position to search for');
-    for (let square = 0; square < SQUARE_COUNT; square++) {
-      const { code, isCondition } = this.state.cells[square];
-      const piece = decodePiece(code);
-      const file = JP_NUM_FULL[BOARD_SIZE - 1 - (square % BOARD_SIZE)];
-      const rank = JP_NUM_KANJI[Math.floor(square / BOARD_SIZE)];
-      const content = piece ? `${piece.side === 'B' ? '▲' : '△'}${piece.kind}` : 'empty';
-      const cell = this.button(board, '', () => {
-        this.state.applyTool(square, this.tool);
-        this.changed();
-      }, { label: `${file}${rank} ${content}`, pressed: isCondition, cls: 'shogi-search-cell' });
-      cell.setAttr('data-focus-key', `square-${square}`);
-      if (piece) renderPiece(cell, piece);
-      else if (isCondition) cell.createSpan({ cls: 'shogi-search-empty-mark', text: '×' });
+  private renderBox(parent: HTMLElement): void {
+    const box = parent.createDiv({ cls: 'shogi-search-box' });
+    box.setAttr('role', 'group');
+    box.setAttr('aria-label', 'Pieces not in use');
+    this.drag.addTarget(box, { type: 'box' });
+    for (const kind of BOX_KINDS) {
+      const count = this.state.boxCount(kind);
+      const el = this.renderStockPiece(box, { type: 'box', kind }, `${kind} not in use`);
+      el.createSpan({ cls: 'shogi-search-box-count', text: String(count) });
     }
   }
 
   private renderActions(): void {
     this.container.createDiv({
       cls: 'shogi-search-hint',
-      text: 'Select squares to set conditions. Highlighted squares must match, × means empty.',
+      text: this.pickedPiece
+        ? 'Select the square for this piece.'
+        : 'Highlighted squares must match, × means empty. '
+          + 'Shift-click selects a rectangle, right-click turns a piece over.',
     });
     const row = this.container.createDiv({ cls: 'shogi-search-actions' });
-    const action = (text: string, run: () => void) => this.button(row, text, () => {
+    const action = (text: string, run: () => void, disabled = false) => this.button(row, text, () => {
       run();
       this.changed();
-    });
-    action('Select all', () => this.state.selectAll());
-    action('Deselect all', () => this.state.deselectAll());
+    }, { disabled });
+    action('Select all', () => this.state.setAllConditions(true));
+    action('Deselect all', () => this.state.setAllConditions(false));
     action('Clear board', () => this.state.clear());
-  }
 
-  private renderPalette(): void {
-    const details = this.container.createEl('details', { cls: 'shogi-search-place' });
-    details.open = this.isPaletteOpen;
-    details.addEventListener('toggle', () => {
-      if (!details.isConnected) return; // The event arrives late, possibly after a re-render.
-      this.isPaletteOpen = details.open;
-      // The palette is hidden, so go back to the tool that needs no palette.
-      if (!details.open && this.tool !== 'toggle') pick('toggle')();
-    });
-    details.createEl('summary', { text: 'Place pieces', attr: { 'data-focus-key': 'place' } });
-    const tools = details.createDiv({ cls: 'shogi-search-actions' });
-    const pick = (tool: EditTool) => () => {
-      this.tool = tool;
-      this.render();
-    };
-    this.button(tools, 'Pick squares', pick('toggle'), { pressed: this.tool === 'toggle' });
-    this.button(tools, 'Must be empty', pick(EMPTY_CODE), { pressed: this.tool === EMPTY_CODE });
-    this.button(tools, this.paletteSide === 'B' ? '▲ Sente' : '△ Gote', () => {
-      this.paletteSide = this.paletteSide === 'B' ? 'W' : 'B';
-      const selected = typeof this.tool === 'number' ? decodePiece(this.tool) : null;
-      if (selected) this.tool = encodePiece({ side: this.paletteSide, kind: selected.kind });
-      this.render();
-    }, { label: 'Switch the side of the pieces to place' });
-
-    const palette = details.createDiv({ cls: 'shogi-search-palette' });
-    for (const kind of PIECE_KINDS) {
-      const piece = { side: this.paletteSide, kind };
-      const code = encodePiece(piece);
-      const el = this.button(palette, '', pick(code), {
-        label: `Place ${kind}`, pressed: this.tool === code, cls: 'shogi-search-palette-piece',
-      });
-      renderPiece(el, piece);
-    }
+    // The same as right-clicking, for touch and keyboard.
+    const square = this.state.activeSquare;
+    const kind = square === null ? undefined : this.state.pieceAt({ type: 'square', square })?.kind;
+    const isPromoted = kind !== undefined && isPromotedKind(kind);
+    const canPromote = kind !== undefined && promoteKind(kind) !== kind;
+    action('Switch side', () => { if (square !== null) this.state.switchSide(square); }, !kind);
+    action(isPromoted ? 'Unpromote' : 'Promote', () => {
+      if (square !== null) this.state.togglePromotion(square);
+    }, !isPromoted && !canPromote);
   }
 
   private renderOptions(): void {

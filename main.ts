@@ -1,5 +1,6 @@
 import { MarkdownPostProcessorContext, MarkdownRenderChild, Plugin } from 'obsidian';
 
+import { SEARCH_ICON, registerIcons } from './src/icons';
 import { KIF_FILE_VIEW_TYPE, KifFileView } from './src/kif-file-view';
 import { KifViewerHandle, renderKif } from './src/kif-viewer';
 import { openHit } from './src/search/open-hit';
@@ -19,6 +20,7 @@ export default class ShogiKifViewer extends Plugin {
 
   override async onload(): Promise<void> {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    registerIcons(this);
     this.addSettingTab(new ShogiViewSettingTab(this.app, this));
     for (const format of SOURCE_FORMATS) {
       this.registerMarkdownCodeBlockProcessor(format, (src, el, ctx) => this.renderCodeBlock(src, el, ctx, format));
@@ -88,9 +90,10 @@ export default class ShogiKifViewer extends Plugin {
     this.addCommand({
       id: 'open-position-search',
       name: 'Open position search',
+      icon: SEARCH_ICON,
       callback: () => void this.openSearch(),
     });
-    this.addRibbonIcon('grid-3x3', 'Open shogi position search', () => void this.openSearch());
+    this.addRibbonIcon(SEARCH_ICON, 'Open shogi position search', () => void this.openSearch());
   }
 
   private async openSearch(position?: Position): Promise<void> {

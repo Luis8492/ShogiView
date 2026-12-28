@@ -1,5 +1,6 @@
 import { FileView, TFile, WorkspaceLeaf } from 'obsidian';
 
+import { PIECE_ICON } from './icons';
 import { decodeKifFile } from './search/sources';
 
 export const KIF_FILE_VIEW_TYPE = 'shogi-kif-file';
@@ -9,7 +10,7 @@ export type RenderKifFile = (text: string, file: TFile, el: HTMLElement) => () =
 
 /** Shows a standalone KIF file. Read-only: such files are often Shift_JIS, which Obsidian cannot write. */
 export class KifFileView extends FileView {
-  override icon = 'grid-3x3';
+  override icon = PIECE_ICON;
   private removeViewer: (() => void) | null = null;
 
   constructor(leaf: WorkspaceLeaf, private readonly renderFile: RenderKifFile) {
