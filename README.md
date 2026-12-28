@@ -165,12 +165,12 @@ Click inside the viewer (or its controls) once to enable keyboard shortcuts.
    * Shift-click to apply the state of the last selected square to the whole rectangle between the two.
 3. Change the position if needed:
    * Drag pieces between the board, the hands, and the column of unused pieces on the right. With touch, hold a piece briefly before moving it.
-   * Instead of dragging, you can select a piece in hand or in the column, then select a square.
+   * Instead of dragging, you can select a piece in hand or in the column, then select where to put it.
    * Right-click a piece to promote it or change its side. **Switch side** and **Promote** do the same for the last selected square.
 4. Adjust the other conditions if needed:
    * **Pieces in hand**: ignore them (default), require at least the given counts, or require exactly those counts.
    * **Side to move**: either side (default), sente, or gote.
-   * **Also match with sides swapped**: also find the same shape on the opposite side of the board.
+   * **Also match with sides swapped** (on by default): also find the same shape on the opposite side of the board.
 5. Select a result to open the record at that move. Consecutive matches are grouped, for example **Moves 24–61**. Hold Ctrl (Cmd on macOS) to open it in a new tab.
 
 The first search of a session reads the notes in the vault. After that, only changed files are read again. The index is kept in memory and nothing is written to your vault or sent anywhere.

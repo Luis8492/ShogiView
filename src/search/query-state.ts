@@ -34,7 +34,7 @@ export class QueryState {
   hands: HandCounts = { B: [], W: [] };
   handMode: HandMode = 'ignore';
   turn: Side | null = null;
-  includeSwapped = false;
+  includeSwapped = true;
   private active: number | null = null;
   /** Which squares were conditions before the current range was selected. */
   private conditionsBeforeRange: boolean[] = [];
@@ -110,12 +110,6 @@ export class QueryState {
 
   handCount(side: Side, kind: PieceKind): number {
     return this.hands[side][HAND_KINDS.indexOf(kind)] ?? 0;
-  }
-
-  /** Sets a hand count, taking the pieces from the box or putting them back. */
-  setHandCount(side: Side, kind: PieceKind, count: number): void {
-    const max = this.handCount(side, kind) + this.boxCount(kind);
-    this.hands[side][HAND_KINDS.indexOf(kind)] = Math.max(0, Math.min(max, Math.floor(count) || 0));
   }
 
   pieceAt(spot: PieceSpot): Piece | null {

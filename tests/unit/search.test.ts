@@ -38,6 +38,7 @@ test('a loaded position matches only itself', () => {
   const state = new QueryState();
   state.loadPosition(parseSfen(START));
   assert.deepStrictEqual(runs(state), [[0, 0, 0, false]]);
+  state.includeSwapped = false; // 初期配置は先後を入れ替えても同じ形
   state.turn = 'W';
   assert.deepStrictEqual(runs(state), []);
 });
@@ -81,14 +82,14 @@ test('hands match by minimum or exact count', () => {
   assert.deepStrictEqual(runs(state), [[1, 3, 3, false]]); // 4手目で後手も角を持つ
 });
 
-test('swapped sides are found only on request', () => {
+test('swapped sides are found unless turned off', () => {
   const state = new QueryState();
   state.loadPosition(parseSfen('9/9/9/9/9/7P1/9/9/9 b -')); // 後手の８四歩を先手側から見た形
   state.setAllConditions(false);
   state.toggleCondition(square(2, 6));
-  assert.deepStrictEqual(runs(state), []);
-  state.includeSwapped = true;
   assert.deepStrictEqual(runs(state), [[0, 4, 4, true]]);
+  state.includeSwapped = false;
+  assert.deepStrictEqual(runs(state), []);
 });
 
 test('loading a position leaves hands and the side to move out of the conditions', () => {
@@ -134,8 +135,6 @@ test('moves pieces between the board, hands and the box', () => {
   assert.ok(state.movePiece({ type: 'square', square: 0 }, { type: 'box' }));
   assert.strictEqual(state.boxCount('玉'), 2);
   assert.ok(!state.movePiece({ type: 'hand', side: 'B', kind: '歩' }, { type: 'square', square: 1 })); // 持っていない駒
-  state.setHandCount('B', '飛', 9);
-  assert.deepStrictEqual([state.handCount('B', '飛'), state.boxCount('飛')], [2, 0]);
 });
 
 test('a condition moves along with its piece', () => {

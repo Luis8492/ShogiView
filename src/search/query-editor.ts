@@ -29,7 +29,7 @@ function isSameSpot(a: PieceSpot | null, b: PieceSpot): boolean {
 export class QueryEditor {
   private readonly state = new QueryState();
   private readonly drag: DragController<PieceSpot, DropZone>;
-  /** Piece in hand or in the box that the next selected square receives, for use without dragging. */
+  /** Piece in hand or in the box that goes to the next place selected, for use without dragging. */
   private pickedPiece: PieceSpot | null = null;
 
   constructor(
@@ -110,49 +110,51 @@ export class QueryEditor {
     const error = this.container.createDiv({ cls: 'shogi-search-error' });
   }
 
-  /** A piece in hand or in the box: drag it, or select it and then a square. */
-  private renderStockPiece(parent: HTMLElement, spot: PieceSpot & { kind: PieceKind }, label: string): HTMLElement {
+  /** A row or column of pieces that are not on the board. */
+  private renderStock(parent: HTMLElement, zone: DropZone, label: string): HTMLElement {
+    const stock = parent.createDiv({ cls: 'shogi-search-stock' });
+    stock.setAttr('role', 'group');
+    stock.setAttr('aria-label', label);
+    this.drag.addTarget(stock, zone);
+    stock.addEventListener('click', () => this.putPickedPiece(zone));
+    return stock;
+  }
+
+  /** A piece in hand or in the box: drag it, or select it and then the place to put it. */
+  private renderStockPiece(stock: HTMLElement, spot: PieceSpot & { kind: PieceKind }, zone: DropZone, label: string): void {
     const piece = this.state.pieceAt(spot);
-    const el = this.button(parent, '', () => {
+    const count = spot.type === 'hand' ? this.state.handCount(spot.side, spot.kind) : this.state.boxCount(spot.kind);
+    const el = this.button(stock, '', () => {
+      if (this.putPickedPiece(zone) || !piece) return;
       this.pickedPiece = isSameSpot(this.pickedPiece, spot) ? null : spot;
       this.render();
     }, {
-      label,
+      label: `${label}: ${count}`,
       focusKey: label,
       pressed: isSameSpot(this.pickedPiece, spot),
-      disabled: !piece,
       cls: 'shogi-search-stock-piece',
     });
+    // Not disabled, because another piece can still be put here.
+    el.toggleClass('is-empty', !piece);
     renderPiece(el, { side: spot.type === 'hand' ? spot.side : 'B', kind: spot.kind });
+    el.createSpan({ cls: 'shogi-search-stock-count', text: String(count) });
     if (piece) this.drag.addSource(el, spot);
-    return el;
+  }
+
+  private putPickedPiece(zone: DropZone): boolean {
+    if (!this.pickedPiece || !this.state.movePiece(this.pickedPiece, zone)) return false;
+    this.changed();
+    return true;
   }
 
   private renderHand(side: Side): void {
-    const row = this.container.createDiv({ cls: 'shogi-search-hand' });
-    row.toggleClass('is-ignored', this.state.handMode === 'ignore');
-    this.drag.addTarget(row, { type: 'hand', side });
     const mark = side === 'B' ? '▲' : '△';
-    row.createSpan({ cls: 'shogi-search-hand-side', text: mark });
+    const zone: DropZone = { type: 'hand', side };
+    const stock = this.renderStock(this.container, zone, `${mark} pieces in hand`);
+    stock.toggleClass('is-ignored', this.state.handMode === 'ignore');
+    stock.createSpan({ cls: 'shogi-search-hand-side', text: mark });
     for (const kind of HAND_KINDS) {
-      const count = this.state.handCount(side, kind);
-      const cell = row.createDiv({ cls: 'shogi-search-hand-piece' });
-      this.renderStockPiece(cell, { type: 'hand', side, kind }, `${mark}${kind} in hand`);
-      const input = cell.createEl('input', {
-        attr: {
-          type: 'number',
-          min: '0',
-          max: String(count + this.state.boxCount(kind)),
-          inputmode: 'numeric',
-          'aria-label': `Number of ${mark}${kind} in hand`,
-          'data-focus-key': `count-${side}-${kind}`,
-        },
-      });
-      input.value = String(count);
-      input.addEventListener('change', () => {
-        this.state.setHandCount(side, kind, Number(input.value));
-        this.changed();
-      });
+      this.renderStockPiece(stock, { type: 'hand', side, kind }, zone, `${mark}${kind} in hand`);
     }
   }
 
@@ -170,8 +172,8 @@ export class QueryEditor {
     const rank = JP_NUM_KANJI[Math.floor(square / BOARD_SIZE)];
     const content = piece ? `${piece.side === 'B' ? '▲' : '△'}${piece.kind}` : 'empty';
     const cell = this.button(board, '', (event) => {
-      if (this.pickedPiece) this.state.movePiece(this.pickedPiece, { type: 'square', square });
-      else if (event.shiftKey) this.state.extendConditions(square);
+      if (this.putPickedPiece({ type: 'square', square })) return;
+      if (event.shiftKey) this.state.extendConditions(square);
       else this.state.toggleCondition(square);
       this.changed();
     }, {
@@ -194,22 +196,17 @@ export class QueryEditor {
   }
 
   private renderBox(parent: HTMLElement): void {
-    const box = parent.createDiv({ cls: 'shogi-search-box' });
-    box.setAttr('role', 'group');
-    box.setAttr('aria-label', 'Pieces not in use');
-    this.drag.addTarget(box, { type: 'box' });
-    for (const kind of BOX_KINDS) {
-      const count = this.state.boxCount(kind);
-      const el = this.renderStockPiece(box, { type: 'box', kind }, `${kind} not in use`);
-      el.createSpan({ cls: 'shogi-search-box-count', text: String(count) });
-    }
+    const zone: DropZone = { type: 'box' };
+    const stock = this.renderStock(parent, zone, 'Pieces not in use');
+    stock.addClass('is-vertical');
+    for (const kind of BOX_KINDS) this.renderStockPiece(stock, { type: 'box', kind }, zone, `${kind} not in use`);
   }
 
   private renderActions(): void {
     this.container.createDiv({
       cls: 'shogi-search-hint',
       text: this.pickedPiece
-        ? 'Select the square for this piece.'
+        ? 'Select where to put this piece.'
         : 'Highlighted squares must match, × means empty. '
           + 'Shift-click selects a rectangle, right-click turns a piece over.',
     });
