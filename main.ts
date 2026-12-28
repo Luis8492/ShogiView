@@ -1,38 +1,105 @@
 import { MarkdownPostProcessorContext, MarkdownRenderChild, Plugin } from 'obsidian';
 
-import { renderKif } from './src/kif-viewer';
+import { KIF_FILE_VIEW_TYPE, KifFileView } from './src/kif-file-view';
+import { KifViewerHandle, renderKif } from './src/kif-viewer';
+import { openHit } from './src/search/open-hit';
+import { SEARCH_VIEW_TYPE, SearchView } from './src/search/search-view';
+import { KIF_FILE_EXTENSIONS, sourceKey } from './src/search/sources';
+import { VaultIndexer } from './src/search/vault-indexer';
+import { ViewerRegistry } from './src/search/viewer-registry';
 import { DEFAULT_SETTINGS, ShogiViewSettings } from './src/settings';
 import { ShogiViewSettingTab } from './src/settings-tab';
+import type { Position, SourceFormat } from './src/shogi/types';
 
-class ShogiKifRenderChild extends MarkdownRenderChild {
-  constructor(containerEl: HTMLElement) {
-    super(containerEl);
-  }
-}
+const SOURCE_FORMATS: SourceFormat[] = ['kif', 'sfen', 'bod', 'csa'];
 
 export default class ShogiKifViewer extends Plugin {
   settings: ShogiViewSettings;
+  private readonly viewers = new ViewerRegistry();
 
   override async onload(): Promise<void> {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
     this.addSettingTab(new ShogiViewSettingTab(this.app, this));
-    this.registerMarkdownCodeBlockProcessor('kif', (src, el, ctx) => this.renderKif(src, el, ctx));
-    this.registerMarkdownCodeBlockProcessor('sfen', (src, el, ctx) => this.renderKif(src, el, ctx, 'sfen'));
-    this.registerMarkdownCodeBlockProcessor('bod', (src, el, ctx) => this.renderKif(src, el, ctx, 'bod'));
-    this.registerMarkdownCodeBlockProcessor('csa', (src, el, ctx) => this.renderKif(src, el, ctx, 'csa'));
+    for (const format of SOURCE_FORMATS) {
+      this.registerMarkdownCodeBlockProcessor(format, (src, el, ctx) => this.renderCodeBlock(src, el, ctx, format));
+    }
+    this.registerKifFiles();
+    this.registerSearch();
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
 
-  renderKif(src: string, el: HTMLElement, ctx: MarkdownPostProcessorContext, sourceFormat?: 'kif' | 'sfen' | 'bod' | 'csa') {
-    renderKif(src, el, ctx, {
-      createRenderChild: (container: HTMLElement) => new ShogiKifRenderChild(container),
+  private renderCodeBlock(src: string, el: HTMLElement, ctx: MarkdownPostProcessorContext, format: SourceFormat): void {
+    const child = new MarkdownRenderChild(el);
+    ctx.addChild(child);
+    const handle = this.renderViewer(src, el, child, format);
+    const key = sourceKey(format, src);
+    // The file object keeps its path up to date when the note is renamed.
+    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+    child.register(this.viewers.add(handle, () => ({
+      path: file?.path ?? ctx.sourcePath,
+      key,
+      line: ctx.getSectionInfo(el)?.lineStart ?? null,
+    })));
+  }
+
+  private renderViewer(src: string, el: HTMLElement, child: MarkdownRenderChild, format: SourceFormat): KifViewerHandle {
+    return renderKif(src, el, {
+      createRenderChild: () => child,
       controlButtonLabelMode: this.settings.controlButtonLabelMode,
       boardWidthMode: this.settings.boardWidthMode,
       boardWrapperWidth: this.settings.boardWrapperWidth,
-      sourceFormat,
+      sourceFormat: format,
+      onSearchPosition: (position) => void this.openSearch(position),
     });
+  }
+
+  private registerKifFiles(): void {
+    this.registerView(KIF_FILE_VIEW_TYPE, (leaf) => new KifFileView(leaf, (text, file, el) => {
+      const child = new MarkdownRenderChild(el);
+      child.load();
+      const handle = this.renderViewer(text, el, child, 'kif');
+      const key = sourceKey('kif', text);
+      child.register(this.viewers.add(handle, () => ({ path: file.path, key, line: null })));
+      return () => child.unload();
+    }));
+    try {
+      this.registerExtensions(KIF_FILE_EXTENSIONS, KIF_FILE_VIEW_TYPE);
+    } catch (error) {
+      // Another plugin already opens these files. They can still be searched.
+      console.warn('Shogi KIF Viewer: KIF files are handled by another plugin.', error);
+    }
+  }
+
+  private registerSearch(): void {
+    const indexer = new VaultIndexer(this.app);
+    this.registerView(SEARCH_VIEW_TYPE, (leaf) => new SearchView(leaf, {
+      index: indexer.index,
+      refresh: (onProgress) => indexer.refresh(onProgress),
+      open: (game, run, event) => void openHit(this.app, this.viewers, game, run, event),
+    }));
+    indexer.watch(this, () => {
+      for (const leaf of this.app.workspace.getLeavesOfType(SEARCH_VIEW_TYPE)) {
+        if (leaf.view instanceof SearchView) leaf.view.scheduleUpdate();
+      }
+    });
+    this.addCommand({
+      id: 'open-position-search',
+      name: 'Open position search',
+      callback: () => void this.openSearch(),
+    });
+    this.addRibbonIcon('grid-3x3', 'Open shogi position search', () => void this.openSearch());
+  }
+
+  private async openSearch(position?: Position): Promise<void> {
+    const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(SEARCH_VIEW_TYPE)[0];
+    const leaf = existing ?? workspace.getRightLeaf(false);
+    if (!leaf) return;
+    if (!existing) await leaf.setViewState({ type: SEARCH_VIEW_TYPE, active: true });
+    await workspace.revealLeaf(leaf);
+    if (position && leaf.view instanceof SearchView) leaf.view.loadPosition(position);
   }
 }

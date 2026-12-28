@@ -30,6 +30,12 @@
 * Jump to any move number
 * Autoplay from any selected position
 
+### Position Search
+
+* Find every game in the vault that reaches a position, including positions inside KIF records and their variations
+* Match the whole board, or only the squares you choose
+* Searches `kif`, `sfen`, `bod`, and `csa` code blocks and standalone `.kif` / `.kifu` files
+
 ### Variation Tree
 
 * SVG-based variation tree displayed below the board
@@ -149,6 +155,26 @@ P-00FU
 
 Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 
+### Searching for a position
+
+1. Start from a position in one of these ways:
+   * Select **Search position 🔍** in a viewer to use the position it is showing, at any move or variation.
+   * Run the command **Open position search** (or select its ribbon icon), then paste an SFEN or place pieces yourself.
+2. A loaded position matches exactly. To search for a shape such as a castle, select **Deselect all**, then select only the squares that matter.
+   * Highlighted squares must match. `×` means the square must be empty. Other squares can be anything.
+   * Open **Place pieces** to put other pieces on the board.
+3. Adjust the other conditions if needed:
+   * **Pieces in hand**: ignore them, require at least the given counts, or require exactly those counts.
+   * **Side to move**: either side, sente, or gote.
+   * **Also match with sides swapped**: also find the same shape on the opposite side of the board.
+4. Select a result to open the record at that move. Consecutive matches are grouped, for example **Moves 24–61**. Hold Ctrl (Cmd on macOS) to open it in a new tab.
+
+The first search of a session reads the notes in the vault. After that, only changed files are read again. The index is kept in memory and nothing is written to your vault or sent anywhere.
+
+### Standalone KIF files
+
+`.kif` and `.kifu` files in the vault open in the same viewer, read-only. Both UTF-8 and Shift_JIS are supported.
+
 ### Settings
 
 You can change viewer display settings from **Settings → Community plugins → ShogiView**:
@@ -177,10 +203,13 @@ When board width changes, cell size is scaled and piece text (including captured
   * Same-square moves (`同`)
   * Drops (`打`)
   * Promotions (`成`) and non-promotions (`不成`)
+  * Promoted pieces written as `龍` / `竜`, `成銀` / `全`, `成桂` / `圭`, `成香` / `杏`
   * Original coordinates `(27)`
   * Time notation `( 0:12/00:00:12)`
 * Comment lines starting with `*` are attached to the preceding move
 * Variations defined by `変化：n手` are expanded into a move tree
+* Handicap games (`手合割`, from `香落ち` to `十枚落ち`) start from the reduced board with gote (上手) to move
+* A board diagram at the top of the record sets the starting position
 * Initial position can be set with:
 
   * `初期表示手：15`
@@ -221,6 +250,12 @@ npm run build
 ```
 
 Copy the generated artifacts into your Obsidian vault to test.
+
+### Unit Tests
+
+```bash
+npm test
+```
 
 ---
 

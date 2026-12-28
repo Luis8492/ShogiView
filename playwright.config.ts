@@ -4,6 +4,7 @@ const port = Number(process.env.UI_PREVIEW_PORT ?? 4173);
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: '*.spec.ts',
   reporter: 'line',
   outputDir: 'artifacts/playwright',
   use: {

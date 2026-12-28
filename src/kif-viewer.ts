@@ -1,4 +1,12 @@
 import type { BoardWidthMode, ControlButtonLabelMode } from './settings';
+import { BOARD_SIZE, isPromotedKind } from './shogi/board';
+import { JP_NUM_FULL, JP_NUM_KANJI } from './shogi/notation';
+import { parseSource } from './shogi/parse-source';
+import { applyMove, clonePosition, enumerateLines, gatherMoves, sideOfMove, startPosition } from './shogi/replay';
+import type {
+  Move, MoveRef, ParsedMove, PieceKind, Position, Side, SourceFormat, Square, VariationLine,
+} from './shogi/types';
+
 // --- Types & helpers ---
 export interface RenderChildLike {
   registerInterval(id: number): void;
@@ -11,46 +19,20 @@ export interface RenderChildLike {
   ): void;
 }
 
-export interface RenderContextLike {
-  addChild(child: RenderChildLike): void;
-}
-
 export interface RenderKifOptions {
   createRenderChild?: (container: HTMLElement) => RenderChildLike;
   controlButtonLabelMode?: ControlButtonLabelMode;
   boardWidthMode?: BoardWidthMode;
   boardWrapperWidth?: number;
-  sourceFormat?: 'kif' | 'sfen' | 'bod' | 'csa';
-}
-type Side = 'B' | 'W'; // B=先手, W=後手
-
-type PieceKind = '歩'|'香'|'桂'|'銀'|'金'|'角'|'飛'|'玉'|'王'|'と'|'成香'|'成桂'|'成銀'|'馬'|'龍';
-interface Piece { side: Side; kind: PieceKind; }
-interface Move {
-  n: number;             // 手数
-  to: { f: number; r: number }; // 先(行き先): file(筋)1-9, rank(段)1-9
-  from?: { f: number; r: number };// 元位置 例: (27)
-  kind?: PieceKind;      // 記載の駒
-  rawKind?: string;      // 表示用の駒表記（例: 歩成）
-  promoted?: boolean;    // 成った指し手か
-  promotionDeclined?: boolean; // 不成の指し手か
-  drop?: boolean;        // 持ち駒からの打ち
-  comment?: string;      // * コメント
-  timestamp?: string;    // ( 0:12/00:00:12) など
-  rawTo?: string;        // 元の移動先表示 (例: "同")
+  sourceFormat?: SourceFormat;
+  /** Adds a button that passes the displayed position to this callback. */
+  onSearchPosition?: (position: Position) => void;
 }
 
-interface VariationLine {
-  startMoveNumber: number;
-  moves: ParsedMove[];
-  parent?: { line: VariationLine; anchorMoveCount: number };
-  leadVariations: VariationLine[];
-  isExpanded: boolean;
-}
-
-interface ParsedMove extends Move {
-  variations: VariationLine[];
-  areVariationsExpanded: boolean;
+/** Lets code outside the viewer move it to another position. */
+export interface KifViewerHandle {
+  container: HTMLElement;
+  goTo(ref: MoveRef): void;
 }
 
 export interface MoveJumpRef {
@@ -73,7 +55,7 @@ export interface MoveTree {
   nodes: Record<string, MoveNode>;
 }
 
-type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause';
+type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search';
 
 function resolveControlButtonLabelMode(mode?: ControlButtonLabelMode): ControlButtonLabelMode {
   return mode === 'icon-only' ? 'icon-only' : 'text-with-icon';
@@ -91,6 +73,7 @@ function getControlButtonText(
       case 'prev': return '◀';
       case 'next': return '▶';
       case 'last': return '⏭';
+      case 'search': return '🔍';
       default: return '';
     }
   }
@@ -101,11 +84,11 @@ function getControlButtonText(
     case 'prev': return 'Back ◀';
     case 'next': return 'Forward ▶';
     case 'last': return 'Last ⏭';
+    case 'search': return 'Search position 🔍';
     default: return '';
   }
 }
 
-const BOARD_SIZE = 9;
 const DEFAULT_BOARD_WRAPPER_WIDTH = 560;
 const MIN_BOARD_WRAPPER_WIDTH = 360;
 const MAX_BOARD_WRAPPER_WIDTH = 1400;
@@ -134,505 +117,9 @@ function calcBoardCellSize(boardWrapperWidth: number): number {
 
 
 
-const JP_NUM_FULL = '１２３４５６７８９';
-const JP_NUM_KANJI = '一二三四五六七八九';
 const BOARD_FILE_LABELS = Array.from(JP_NUM_FULL).reverse();
 const BOARD_RANK_LABELS = Array.from(JP_NUM_KANJI);
-function jpDigitToNum(ch: string): number {
-  const fullIdx = JP_NUM_FULL.indexOf(ch);
-  if (fullIdx >= 0) return fullIdx + 1;
-  const kanjiIdx = JP_NUM_KANJI.indexOf(ch);
-  if (kanjiIdx >= 0) return kanjiIdx + 1;
-  const n = parseInt(ch, 10);
-  if (!isNaN(n) && n>=1 && n<=9) return n;
-  throw new Error('Invalid digit: '+ch);
-}
-
-function parseSquare(s: string): { f:number; r:number } {
-  // 例: "２六" または "26"
-  if (s.length < 2) throw new Error('square short');
-  const f = jpDigitToNum(s[0]);
-  const r = jpDigitToNum(s[1]);
-  return { f, r };
-}
-
-export function initialBoard(): (Piece|null)[][] {
-  // 9x9 [rank(1..9)][file(1..9)] as [r-1][f-1]
-  // 段はKIF表記と同じ順序で、段1が後手側最上段、段9が先手側最下段
-  const board:(Piece|null)[][] = Array.from({length:9},()=>Array(9).fill(null));
-  const put = (f:number,r:number,kind:PieceKind, side:Side) => { board[r-1][f-1] = {kind, side}; };
-
-  // --- 後手(W): 段1〜3 ---
-  put(1,1,'香','W'); put(2,1,'桂','W'); put(3,1,'銀','W'); put(4,1,'金','W'); put(5,1,'王','W'); put(6,1,'金','W'); put(7,1,'銀','W'); put(8,1,'桂','W'); put(9,1,'香','W');
-  put(8,2,'飛','W'); put(2,2,'角','W');
-  for (let f=1; f<=9; f++) put(f,3,'歩','W');
-
-  // --- 先手(B): 段7〜9 ---
-  for (let f=1; f<=9; f++) put(f,7,'歩','B');
-  put(2,8,'飛','B'); put(8,8,'角','B');
-  put(1,9,'香','B'); put(2,9,'桂','B'); put(3,9,'銀','B'); put(4,9,'金','B'); put(5,9,'玉','B'); put(6,9,'金','B'); put(7,9,'銀','B'); put(8,9,'桂','B'); put(9,9,'香','B');
-  return board;
-}
-
-export function promoteKind(kind: PieceKind): PieceKind {
-  switch (kind) {
-    case '歩': return 'と';
-    case '香': return '成香';
-    case '桂': return '成桂';
-    case '銀': return '成銀';
-    case '角': return '馬';
-    case '飛': return '龍';
-    default: return kind;
-  }
-}
-
-export function demoteKind(kind: PieceKind): PieceKind {
-  switch (kind) {
-    case 'と': return '歩';
-    case '成香': return '香';
-    case '成桂': return '桂';
-    case '成銀': return '銀';
-    case '馬': return '角';
-    case '龍': return '飛';
-    default: return kind;
-  }
-}
-
-interface PieceTokenInfo {
-  kind: PieceKind;
-  raw: string;
-  promoted?: boolean;
-  promotionDeclined?: boolean;
-}
-
-const PIECE_DIRECTIONS_RE = /(右|左|直|上|引|寄)/g;
-
-function parsePieceToken(token: string): PieceTokenInfo | null {
-  const raw = token;
-  if (!token) return null;
-
-  let working = token;
-  let promoted = false;
-  let promotionDeclined = false;
-
-  if (working.endsWith('不成')) {
-    promotionDeclined = true;
-    working = working.slice(0, -2);
-  } else if (working.endsWith('成')) {
-    promoted = true;
-    working = working.slice(0, -1);
-  }
-
-  working = working.replace(PIECE_DIRECTIONS_RE, '');
-
-  let baseKind: PieceKind | undefined;
-  switch (working) {
-    case '歩':
-    case '香':
-    case '桂':
-    case '銀':
-    case '金':
-    case '角':
-    case '飛':
-    case '玉':
-    case '王':
-    case 'と':
-    case '成香':
-    case '成桂':
-    case '成銀':
-    case '馬':
-    case '龍':
-      baseKind = working as PieceKind;
-      break;
-    default:
-      return null;
-  }
-
-  let resultingKind = baseKind;
-  if (promoted && !promotionDeclined) {
-    const promotedKind = promoteKind(baseKind);
-    if (promotedKind !== baseKind) {
-      resultingKind = promotedKind;
-    } else {
-      promoted = false;
-    }
-  }
-
-  if (promotionDeclined) {
-    promoted = false;
-  }
-
-  return {
-    kind: resultingKind,
-    raw,
-    promoted: promoted ? true : undefined,
-    promotionDeclined: promotionDeclined ? true : undefined,
-  };
-}
-
 const HAND_PIECE_ORDER: PieceKind[] = ['飛','角','金','銀','桂','香','歩','玉','王'];
-
-const PROMOTED_KINDS = new Set<PieceKind>(['と', '成香', '成桂', '成銀', '馬', '龍']);
-
-function isPromotedKind(kind: PieceKind): boolean {
-  return PROMOTED_KINDS.has(kind);
-}
-
-type Hands = Record<Side, PieceKind[]>;
-
-interface ParsedSource {
-  header: Record<string, string>;
-  root: VariationLine;
-  initialBoard: (Piece | null)[][];
-  initialHands: Hands;
-}
-
-// Very small KIF move parser for lines like:
-// "   1 ２六歩(27)( 0:12/00:00:12)" or with comments lines starting with '*'
-export function parseKif(text: string): { header: Record<string,string>, root: VariationLine } {
-  const header: Record<string,string> = {};
-  const root: VariationLine = { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true };
-  interface ParseContext { line: VariationLine; prevMove?: ParsedMove; }
-  const rootContext: ParseContext = { line: root };
-  const contextStack: ParseContext[] = [rootContext];
-
-  const lines = text.split(/\r?\n/);
-  const piecePattern = '((?:成香|成桂|成銀|馬|龍|と|歩|香|桂|銀|金|角|飛|玉|王)(?:右|左|直|上|引|寄)*(?:成|不成)?)';
-  const moveRe = new RegExp(`^\\s*(\\d+)\\s+((?:同(?:\\s|\\u3000)?)|[${JP_NUM_FULL}1-9${JP_NUM_KANJI}]{2})${piecePattern}(打?)(?:\\((\\d{2})\\))?(?:\\(([^\\)]*)\\))?`);
-  const variationRe = /^変化：(\d+)手/;
-
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#') || trimmed.startsWith('----')) continue;
-
-    const variationMatch = trimmed.match(variationRe);
-    if (variationMatch) {
-      const start = parseInt(variationMatch[1], 10);
-      const targetNumber = start - 1;
-      let anchorContext: ParseContext | undefined;
-      let anchorMove: ParsedMove | undefined;
-      if (start === 1) {
-        anchorContext = rootContext;
-      } else {
-        for (let i = contextStack.length - 1; i >= 0; i--) {
-          const ctx = contextStack[i];
-          const mv = ctx.line.moves.find(m => m.n === targetNumber);
-          if (mv) {
-            anchorContext = ctx;
-            anchorMove = mv;
-            break;
-          }
-        }
-      }
-      if (!anchorContext) {
-        anchorContext = rootContext;
-        anchorMove = undefined;
-      }
-      while (contextStack.length && contextStack[contextStack.length - 1] !== anchorContext) {
-        contextStack.pop();
-      }
-      const anchorMoveCount = anchorMove ? (anchorContext.line.moves.indexOf(anchorMove) + 1) : 0;
-      const variationLine: VariationLine = {
-        startMoveNumber: start,
-        moves: [],
-        parent: { line: anchorContext.line, anchorMoveCount },
-        leadVariations: [],
-        isExpanded: false,
-      };
-      if (anchorMove) {
-        anchorMove.variations.push(variationLine);
-      } else {
-        anchorContext.line.leadVariations.push(variationLine);
-      }
-      contextStack.push({ line: variationLine, prevMove: anchorMove });
-      continue;
-    }
-
-    if (trimmed.includes('：')) {
-      const [k, v] = trimmed.split('：');
-      if (k && v) header[k.trim()] = v.trim();
-      continue;
-    }
-
-    if (trimmed.startsWith('*')) {
-      const ctx = contextStack[contextStack.length - 1];
-      if (ctx.prevMove) {
-        ctx.prevMove.comment = (ctx.prevMove.comment ? ctx.prevMove.comment + '\n' : '') + trimmed.slice(1).trim();
-      }
-      continue;
-    }
-
-    const m = line.match(moveRe);
-    if (m) {
-      const ctx = contextStack[contextStack.length - 1];
-      const n = parseInt(m[1], 10);
-      const toToken = m[2].replace(/[\s\u3000]/g, '');
-      let to: { f: number; r: number } | undefined;
-      if (toToken === '同') {
-        if (ctx.prevMove?.to) {
-          to = { ...ctx.prevMove.to };
-        }
-      } else {
-        try {
-          to = parseSquare(toToken);
-        } catch {
-          to = undefined;
-        }
-      }
-      if (!to) continue;
-      const pieceToken = parsePieceToken(m[3]);
-      if (!pieceToken) continue;
-      const { kind, raw, promoted, promotionDeclined } = pieceToken;
-      const drop = m[4] === '打';
-      let from: { f: number; r: number } | undefined;
-      if (m[5]) {
-        const f = parseInt(m[5][0], 10);
-        const r = parseInt(m[5][1], 10);
-        from = { f, r };
-      }
-      const timestamp = m[6]?.trim();
-      const mv: ParsedMove = {
-        n,
-        to,
-        from,
-        kind,
-        rawKind: raw,
-        promoted,
-        promotionDeclined,
-        drop,
-        timestamp,
-        rawTo: toToken || undefined,
-        variations: [],
-        areVariationsExpanded: false,
-      };
-      ctx.line.moves.push(mv);
-      ctx.prevMove = mv;
-    }
-  }
-  return { header, root };
-}
-
-const SFEN_PIECE_KIND: Record<string, PieceKind> = {
-  p: '歩', l: '香', n: '桂', s: '銀', g: '金', b: '角', r: '飛', k: '玉',
-};
-
-const JAPANESE_KIND_MAP: Record<string, PieceKind> = {
-  歩: '歩', 香: '香', 桂: '桂', 銀: '銀', 金: '金', 角: '角', 飛: '飛', 玉: '玉', 王: '王',
-  と: 'と', 馬: '馬', 龍: '龍', 竜: '龍', 成香: '成香', 成桂: '成桂', 成銀: '成銀',
-};
-
-function cloneBoard(board: (Piece | null)[][]): (Piece | null)[][] {
-  return board.map((row) => row.map((piece) => (piece ? { ...piece } : null)));
-}
-
-function parseSfenBoard(boardToken: string): (Piece | null)[][] {
-  const board = Array.from({ length: BOARD_SIZE }, () => Array<Piece | null>(BOARD_SIZE).fill(null));
-  const ranks = boardToken.split('/');
-  if (ranks.length !== BOARD_SIZE) throw new Error('Invalid SFEN board ranks.');
-
-  ranks.forEach((rankToken, rankIdx) => {
-    let fileIdx = 0;
-    let promoted = false;
-    for (const ch of rankToken) {
-      if (ch === '+') {
-        promoted = true;
-        continue;
-      }
-      if (/\d/.test(ch)) {
-        fileIdx += parseInt(ch, 10);
-        promoted = false;
-        continue;
-      }
-      const base = SFEN_PIECE_KIND[ch.toLowerCase()];
-      if (!base) throw new Error(`Invalid SFEN piece: ${ch}`);
-      if (fileIdx >= BOARD_SIZE) throw new Error('Invalid SFEN board width.');
-      const side: Side = ch === ch.toUpperCase() ? 'B' : 'W';
-      const kind = promoted ? promoteKind(base) : base;
-      board[rankIdx][BOARD_SIZE - 1 - fileIdx] = { side, kind };
-      fileIdx += 1;
-      promoted = false;
-    }
-    if (fileIdx !== BOARD_SIZE) throw new Error('Invalid SFEN board width.');
-  });
-
-  return board;
-}
-
-function parseSfenHands(handToken: string): Hands {
-  const hands: Hands = { B: [], W: [] };
-  if (handToken === '-') return hands;
-  const re = /(\d+)?([A-Za-z])/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(handToken)) !== null) {
-    const count = m[1] ? parseInt(m[1], 10) : 1;
-    const pieceChar = m[2];
-    const base = SFEN_PIECE_KIND[pieceChar.toLowerCase()];
-    if (!base) continue;
-    const side: Side = pieceChar === pieceChar.toUpperCase() ? 'B' : 'W';
-    for (let i = 0; i < count; i++) hands[side].push(base);
-  }
-  return hands;
-}
-
-function parseSfenSource(text: string): ParsedSource {
-  const tokens = text.trim().split(/\s+/);
-  if (tokens.length < 3) throw new Error('SFEN requires board / turn / hand tokens.');
-  const board = parseSfenBoard(tokens[0]);
-  const hands = parseSfenHands(tokens[2]);
-  const turn = tokens[1] === 'w' ? '後手番' : '先手番';
-  return {
-    header: { 形式: 'SFEN', 手番: turn },
-    root: { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true },
-    initialBoard: board,
-    initialHands: hands,
-  };
-}
-
-function parseBodHands(line: string): PieceKind[] {
-  const idx = line.indexOf('：');
-  if (idx < 0) return [];
-  const content = line.slice(idx + 1).trim();
-  if (!content || content === 'なし') return [];
-  return content.split(/[\s　]+/).map((token) => JAPANESE_KIND_MAP[token]).filter((v): v is PieceKind => Boolean(v));
-}
-
-function parseBodRowTokens(rowContent: string): string[] | null {
-  const normalized = rowContent.replace(/[ 　]/g, '');
-  if (!normalized) return null;
-
-  const tokenRe = /(v?(?:成香|成桂|成銀|[歩香桂銀金角飛玉王と馬龍竜])|・)/g;
-  const tokens = normalized.match(tokenRe);
-  if (!tokens || tokens.length !== BOARD_SIZE) return null;
-  if (tokens.join('') !== normalized) return null;
-  return tokens;
-}
-
-function parseBodSource(text: string): ParsedSource {
-  const board = Array.from({ length: BOARD_SIZE }, () => Array<Piece | null>(BOARD_SIZE).fill(null));
-  const hands: Hands = { B: [], W: [] };
-  const header: Record<string, string> = { 形式: 'BOD' };
-  const lines = text.split(/\r?\n/);
-  let boardRank = 1;
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('先手の持駒')) {
-      hands.B = parseBodHands(trimmed);
-      continue;
-    }
-    if (trimmed.startsWith('後手の持駒')) {
-      hands.W = parseBodHands(trimmed);
-      continue;
-    }
-    if (trimmed === '先手番' || trimmed === '後手番') {
-      header['手番'] = trimmed;
-      continue;
-    }
-    if (!trimmed.includes('|') || boardRank > BOARD_SIZE) continue;
-    const cells = line.match(/\|([^|]+)\|/);
-    if (!cells) continue;
-    const tokens = parseBodRowTokens(cells[1]);
-    if (!tokens) continue;
-    for (let f = 1; f <= BOARD_SIZE; f++) {
-      const token = tokens[f - 1];
-      if (!token || token === '・') continue;
-      const side: Side = token.startsWith('v') ? 'W' : 'B';
-      const rawKind = token.replace(/^v/, '');
-      const kind = JAPANESE_KIND_MAP[rawKind] ?? (rawKind as PieceKind);
-      if (!kind) continue;
-      board[boardRank - 1][BOARD_SIZE - f] = { side, kind };
-    }
-    boardRank += 1;
-  }
-  return {
-    header,
-    root: { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true },
-    initialBoard: board,
-    initialHands: hands,
-  };
-}
-
-function parseCsaSquare(square: string): { f: number; r: number } {
-  return { f: parseInt(square[0], 10), r: parseInt(square[1], 10) };
-}
-
-function parseCsaPieceKind(raw: string): PieceKind | null {
-  switch (raw) {
-    case 'FU': return '歩';
-    case 'KY': return '香';
-    case 'KE': return '桂';
-    case 'GI': return '銀';
-    case 'KI': return '金';
-    case 'KA': return '角';
-    case 'HI': return '飛';
-    case 'OU': return '玉';
-    case 'TO': return 'と';
-    case 'NY': return '成香';
-    case 'NK': return '成桂';
-    case 'NG': return '成銀';
-    case 'UM': return '馬';
-    case 'RY': return '龍';
-    default: return null;
-  }
-}
-
-function parseCsaSource(text: string): ParsedSource {
-  const board = Array.from({ length: BOARD_SIZE }, () => Array<Piece | null>(BOARD_SIZE).fill(null));
-  const hands: Hands = { B: [], W: [] };
-  const header: Record<string, string> = { 形式: 'CSA' };
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  for (const line of lines) {
-    if (/^P[1-9]/.test(line)) {
-      const rank = parseInt(line[1], 10);
-      const row = line.slice(2);
-      for (let i = 0; i < BOARD_SIZE; i++) {
-        const token = row.slice(i * 3, i * 3 + 3);
-        if (token.length < 3 || token === ' * ') continue;
-        const side: Side = token[0] === '+' ? 'B' : 'W';
-        const kind = parseCsaPieceKind(token.slice(1));
-        if (!kind) continue;
-        board[rank - 1][BOARD_SIZE - 1 - i] = { side, kind };
-      }
-      continue;
-    }
-    if (/^P[+-]/.test(line)) {
-      const side: Side = line[1] === '+' ? 'B' : 'W';
-      const entries = line.slice(2).match(/\d{2}[A-Z]{2}/g) ?? [];
-      for (const entry of entries) {
-        const square = entry.slice(0, 2);
-        const kind = parseCsaPieceKind(entry.slice(2));
-        if (!kind) continue;
-        if (square === '00') {
-          hands[side].push(demoteKind(kind));
-        } else {
-          const { f, r } = parseCsaSquare(square);
-          board[r - 1][BOARD_SIZE - f] = { side, kind };
-        }
-      }
-      continue;
-    }
-    if (line === '+' || line === '-') {
-      header['手番'] = line === '+' ? '先手番' : '後手番';
-    }
-  }
-  return {
-    header,
-    root: { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true },
-    initialBoard: board,
-    initialHands: hands,
-  };
-}
-
-function parseSource(text: string, format?: 'kif' | 'sfen' | 'bod' | 'csa'): ParsedSource {
-  if (format === 'sfen') return parseSfenSource(text);
-  if (format === 'bod') return parseBodSource(text);
-  if (format === 'csa') return parseCsaSource(text);
-  const { header, root } = parseKif(text);
-  return { header, root, initialBoard: initialBoard(), initialHands: { B: [], W: [] } };
-}
 
 function numToFullWidth(n: number): string {
   if (n >= 1 && n <= 9) {
@@ -734,9 +221,8 @@ export function buildMoveTree(root: VariationLine): MoveTree {
 export function renderKif(
   src: string,
   el: HTMLElement,
-  ctx?: RenderContextLike,
   options?: RenderKifOptions,
-): void {
+): KifViewerHandle {
   const container = el.createDiv({ cls: 'shogi-kif' });
   container.tabIndex = 0;
   container.setAttr('role', 'region');
@@ -746,18 +232,14 @@ export function renderKif(
     register: () => {},
     registerDomEvent: () => {},
   };
-  if (ctx && options?.createRenderChild) {
-    ctx.addChild(renderChild);
-  }
     const startMoveMatch = src.match(/^[\t ]*(?:[#;]|\/\/)?[\t ]*(?:start(?:-?move)?|開始手(?:数)?|表示開始手(?:数)?|初期表示手(?:数)?)[\t ]*(?:[:：=])[\t ]*(\d+)/im);
     const requestedInitialMove = startMoveMatch ? parseInt(startMoveMatch[1], 10) : undefined;
-    const { header, root, initialBoard: parsedInitialBoard, initialHands: parsedInitialHands } = parseSource(src, options?.sourceFormat);
+    const source = parseSource(src, options?.sourceFormat);
+    const { header, root } = source;
 
-    const createInitialHands = (): Hands => ({ B: [...parsedInitialHands.B], W: [...parsedInitialHands.W] });
-    let board = cloneBoard(parsedInitialBoard);
-    let hands: Hands = createInitialHands();
-    let lastFrom: { f: number; r: number } | undefined;
-    let lastTo: { f: number; r: number } | undefined;
+    let position = startPosition(source);
+    let lastFrom: Square | undefined;
+    let lastTo: Square | undefined;
     let latestMove: ParsedMove | undefined;
 
     let currentLine: VariationLine = root;
@@ -808,6 +290,22 @@ export function renderKif(
         title: 'Autoplay (space)',
       },
     });
+
+    const onSearchPosition = options?.onSearchPosition;
+    if (onSearchPosition) {
+      const btnSearch = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'search'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Search for this position',
+          title: 'Search for this position',
+        },
+      });
+      btnSearch.onclick = () => {
+        stopAutoplay();
+        onSearchPosition(clonePosition(position));
+      };
+    }
 
     const startMoveControls = toolbar.createDiv({ cls: 'start-move-control' });
     startMoveControls.createSpan({ cls: 'start-move-label', text: 'Jump to move:' });
@@ -954,26 +452,11 @@ export function renderKif(
       jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
     });
 
-    function gatherMoves(line: VariationLine, upto: number): ParsedMove[] {
-      const count = Math.max(0, Math.min(upto, line.moves.length));
-      const prefix = line.moves.slice(0, count);
-      if (!line.parent) {
-        return prefix;
-      }
-      const parentCount = Math.max(
-        0,
-        Math.min(line.parent.anchorMoveCount, line.parent.line.moves.length)
-      );
-      const parentSeq = gatherMoves(line.parent.line, parentCount);
-      return parentSeq.concat(prefix);
-    }
-
     function renderBoard() {
       const sharedTime = header['持ち時間'];
 
       const renderPlayerInfo = (container: HTMLElement, side: Side): boolean => {
-        const nameKey = side === 'B' ? '先手' : '後手';
-        const name = header[nameKey];
+        const name = side === 'B' ? header['先手'] ?? header['下手'] : header['後手'] ?? header['上手'];
         const timeKeys =
           side === 'B'
             ? ['先手持ち時間', '先手持時間']
@@ -1040,7 +523,7 @@ export function renderKif(
       for (let r = 1; r <= 9; r++) {
         for (let f = 9; f >= 1; f--) {
           const cell = boardHost.createDiv({ cls: 'cell' });
-          const piece = board[r - 1][f - 1];
+          const piece = position.board[r - 1][f - 1];
           if (piece) {
             const pieceEl = cell.createSpan({ cls: 'piece', text: piece.kind });
             if (piece.side === 'W') {
@@ -1063,7 +546,7 @@ export function renderKif(
       for (const side of sides) {
         const div = handDisplays[side];
         div.empty();
-        const pieces = hands[side];
+        const pieces = position.hands[side];
         if (!pieces.length) {
           const empty = div.createSpan({ cls: 'hands-empty', text: 'なし' });
           if (side === 'W') empty.addClass('hand-piece-opponent');
@@ -1322,7 +805,7 @@ export function renderKif(
         const label =
           node.ply === 0
             ? '開始局面'
-            : `${node.ply}${node.ply % 2 === 1 ? '▲' : '△'}${node.label}`;
+            : `${node.ply}${sideOfMove(node.ply, source.initialTurn) === 'B' ? '▲' : '△'}${node.label}`;
         text.textContent = label;
         group.appendChild(text);
 
@@ -1380,52 +863,14 @@ export function renderKif(
       const clamped = Math.max(0, Math.min(idx, currentLine.moves.length));
       currentMoveIdx = clamped;
       lineState.set(currentLine, currentMoveIdx);
-      board = cloneBoard(parsedInitialBoard);
-      hands = createInitialHands();
+      position = startPosition(source);
       lastFrom = undefined;
       lastTo = undefined;
       latestMove = undefined;
-      const sequence = gatherMoves(currentLine, currentMoveIdx);
-      for (const mv of sequence) {
-        const side: Side = mv.n % 2 === 1 ? 'B' : 'W';
-        let moving: Piece | null = null;
-        if (mv.drop) {
-          const dropKind = demoteKind(mv.kind ?? '歩');
-          const hand = hands[side];
-          const idxInHand = hand.findIndex(k => k === dropKind);
-          if (idxInHand >= 0) {
-            hand.splice(idxInHand, 1);
-          }
-          moving = { side, kind: dropKind };
-          lastFrom = undefined;
-        } else if (mv.from) {
-          const src = board[mv.from.r - 1][mv.from.f - 1];
-          if (!src) continue;
-          moving = { ...src };
-          board[mv.from.r - 1][mv.from.f - 1] = null;
-          lastFrom = mv.from;
-        } else {
-          continue;
-        }
-        const to = mv.to;
-        const target = board[to.r - 1][to.f - 1];
-        if (target && target.side !== side) {
-          const capturedKind = demoteKind(target.kind);
-          hands[side].push(capturedKind);
-        }
-        if (moving) {
-          if (!mv.drop && mv.promoted) {
-            moving.kind = promoteKind(moving.kind);
-          }
-          if (!mv.drop && mv.promotionDeclined && !mv.kind) {
-            moving.kind = demoteKind(moving.kind);
-          }
-          if (mv.kind) {
-            moving.kind = mv.kind;
-          }
-          board[to.r - 1][to.f - 1] = moving;
-        }
-        lastTo = to;
+      for (const mv of gatherMoves(currentLine, currentMoveIdx)) {
+        if (!applyMove(position, mv, source.initialTurn)) continue;
+        lastFrom = mv.drop ? undefined : mv.from;
+        lastTo = mv.to;
         latestMove = mv;
       }
       renderBoard();
@@ -1569,4 +1014,12 @@ export function renderKif(
         startMoveFeedback.setText('指定した手が見つかりません。');
       }
     }
-  }
+
+    return {
+      container,
+      goTo: ({ lineIndex, moveIndex }) => {
+        const line = enumerateLines(root)[lineIndex];
+        if (line) jumpTo(line, moveIndex);
+      },
+    };
+}
