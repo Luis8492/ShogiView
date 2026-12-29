@@ -63,6 +63,18 @@ export function enumerateLines(root: VariationLine): VariationLine[] {
   return lines;
 }
 
+/** Points at the position after the move, or at the starting position if there is no move. */
+export function locateMove(root: VariationLine, move?: ParsedMove): MoveRef {
+  if (move) {
+    const lines = enumerateLines(root);
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const moveIndex = lines[lineIndex].moves.indexOf(move);
+      if (moveIndex >= 0) return { lineIndex, moveIndex };
+    }
+  }
+  return { lineIndex: 0, moveIndex: -1 };
+}
+
 export interface VisitedPosition extends MoveRef {
   /** Reused between visits, so copy what you keep. */
   position: Position;

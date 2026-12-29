@@ -21,20 +21,31 @@ export interface Move {
   promoted?: boolean;    // 成った指し手か
   promotionDeclined?: boolean; // 不成の指し手か
   drop?: boolean;        // 持ち駒からの打ち
-  comment?: string;      // * コメント
   timestamp?: string;    // ( 0:12/00:00:12) など
   rawTo?: string;        // 元の移動先表示 (例: "同")
 }
 
-export interface VariationLine {
+/** Something in a record that can have a comment (lines starting with `*`). */
+export interface Commented {
+  comment?: string;
+  /** Lines of the source text that hold the comment, 0-based. */
+  commentLines: number[];
+}
+
+/** The comment of the root line describes the starting position. Variations have none: it belongs to their first move. */
+export interface VariationLine extends Commented {
   startMoveNumber: number;
   moves: ParsedMove[];
   parent?: { line: VariationLine; anchorMoveCount: number };
   leadVariations: VariationLine[];
   isExpanded: boolean;
+  /** Line of the source text that starts this variation, 0-based. 0 for the root line. */
+  sourceLine: number;
 }
 
-export interface ParsedMove extends Move {
+export interface ParsedMove extends Move, Commented {
+  /** Line of the source text that holds the move, 0-based. */
+  sourceLine: number;
   variations: VariationLine[];
   areVariationsExpanded: boolean;
 }

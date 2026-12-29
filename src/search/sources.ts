@@ -5,10 +5,22 @@ export interface ShogiBlock {
   text: string;
   /** Line of the opening fence, 0-based. */
   line: number;
+  /** What a new line in the block starts with: quote markers and the indentation of a list. */
+  indent: string;
+}
+
+export interface LineRange {
+  start: number;
+  /** Included in the range. */
+  end: number;
 }
 
 const FORMATS: SourceFormat[] = ['kif', 'sfen', 'bod', 'csa'];
 export const KIF_FILE_EXTENSIONS = ['kif', 'kifu'];
+
+export function isKifExtension(extension: string): boolean {
+  return KIF_FILE_EXTENSIONS.includes(extension.toLowerCase());
+}
 
 // Quote markers, then an optional list marker, then the fence and the language.
 const OPENING_FENCE_RE = /^((?:[ \t]*>)*)([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(`{3,}|~{3,})[ \t]*([^\s`]*)/;
@@ -27,7 +39,7 @@ export function extractShogiBlocks(markdown: string): ShogiBlock[] {
   for (let i = 0; i < lines.length; i++) {
     const opening = lines[i].match(OPENING_FENCE_RE);
     if (!opening) continue;
-    const [, quotes, , fence, language] = opening;
+    const [, quotes, listMarkers, fence, language] = opening;
     const depth = quotes.replace(/[^>]/g, '').length;
     const closingRe = new RegExp(`^[ \\t]*\\${fence[0]}{${fence.length},}[ \\t]*$`);
     const start = i;
@@ -43,7 +55,8 @@ export function extractShogiBlocks(markdown: string): ShogiBlock[] {
       content.push(line);
     }
     const format = FORMATS.find((name) => name === language);
-    if (format) blocks.push({ format, text: content.join('\n'), line: start });
+    const indent = quotes + listMarkers.replace(/\S/g, ' ');
+    if (format) blocks.push({ format, text: content.join('\n'), line: start, indent });
   }
   return blocks;
 }
@@ -61,4 +74,15 @@ export function decodeKifFile(data: ArrayBuffer): string {
 export function sourceKey(format: SourceFormat, text: string): string {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   return `${format}\n${lines.join('\n')}`;
+}
+
+/**
+ * Finds the block with the given content. The lines are only needed to tell identical blocks apart;
+ * returns null if they do not.
+ */
+export function findBlock(blocks: ShogiBlock[], key: string, lines: LineRange | null): ShogiBlock | null {
+  const same = blocks.filter((block) => sourceKey(block.format, block.text) === key);
+  const inRange = lines ? same.filter((block) => block.line >= lines.start && block.line <= lines.end) : [];
+  const candidates = inRange.length ? inRange : same;
+  return candidates.length === 1 ? candidates[0] : null;
 }

@@ -1,9 +1,11 @@
 import type { KifViewerHandle } from '../kif-viewer';
 import type { MoveRef } from '../shogi/types';
+import type { LineRange } from './sources';
 
 const PENDING_LIFETIME_MS = 10_000;
 
-export interface ViewerLocation {
+/** Where a record is stored. */
+export interface RecordLocation {
   path: string;
   /** See `sourceKey`. */
   key: string;
@@ -11,37 +13,65 @@ export interface ViewerLocation {
   line: number | null;
 }
 
+/** What a viewer on screen shows. */
+export interface ViewerLocation {
+  path: string;
+  key: string;
+  /** Lines of the section the viewer is in, which can be a whole callout or list. Null when unknown. */
+  lines: LineRange | null;
+}
+
 interface LiveViewer {
   locate: () => ViewerLocation;
   handle: KifViewerHandle;
 }
 
-function isSameLocation(a: ViewerLocation, b: ViewerLocation): boolean {
-  return a.path === b.path && a.key === b.key && (a.line === null || b.line === null || a.line === b.line);
+function isAt({ path, key, lines }: ViewerLocation, target: RecordLocation): boolean {
+  if (path !== target.path || key !== target.key) return false;
+  return lines === null || target.line === null || (lines.start <= target.line && target.line <= lines.end);
+}
+
+function passFocus(from: HTMLElement, to: HTMLElement): void {
+  if (from.ownerDocument.activeElement !== from) return;
+  // The new viewer is not in the document yet.
+  window.requestAnimationFrame(() => to.focus({ preventScroll: true }));
 }
 
 /**
- * Moves viewers to the position chosen in the search results. The viewer may already be on screen, or
- * Obsidian may create it some time after the note opens, so a request stays valid for a short while.
+ * Moves viewers to a position chosen elsewhere, such as in the search results. The viewer may already be
+ * on screen, or Obsidian may create it some time later, so a request stays valid for a short while.
  */
 export class ViewerRegistry {
   private readonly viewers = new Set<LiveViewer>();
-  private pending: { target: ViewerLocation; ref: MoveRef; expires: number } | null = null;
+  private pending: { target: RecordLocation; getRef: () => MoveRef; expires: number; replaced?: KifViewerHandle } | null = null;
 
   /** Adds a viewer and returns the function that removes it. */
   add(handle: KifViewerHandle, locate: () => ViewerLocation): () => void {
     const viewer = { handle, locate };
     this.viewers.add(viewer);
-    if (this.pending && Date.now() < this.pending.expires && isSameLocation(this.pending.target, locate())) {
-      handle.goTo(this.pending.ref);
+    if (this.pending && Date.now() < this.pending.expires && isAt(locate(), this.pending.target)) {
+      handle.goTo(this.pending.getRef());
+      if (this.pending.replaced) passFocus(this.pending.replaced.container, handle.container);
     }
     return () => this.viewers.delete(viewer);
   }
 
-  show(target: ViewerLocation, ref: MoveRef): void {
-    this.pending = { target, ref, expires: Date.now() + PENDING_LIFETIME_MS };
+  show(target: RecordLocation, ref: MoveRef): void {
+    this.setPending(target, () => ref);
     for (const { handle, locate } of this.viewers) {
-      if (isSameLocation(target, locate())) handle.goTo(ref);
+      if (isAt(locate(), target)) handle.goTo(ref);
     }
+  }
+
+  /**
+   * Obsidian replaces a viewer when the text of its record changes. This gives the new viewer the
+   * position the old one was showing at the end, and the keyboard focus if the old one had it.
+   */
+  handOver(handle: KifViewerHandle, target: RecordLocation): void {
+    this.setPending(target, () => handle.currentRef(), handle);
+  }
+
+  private setPending(target: RecordLocation, getRef: () => MoveRef, replaced?: KifViewerHandle): void {
+    this.pending = { target, getRef, replaced, expires: Date.now() + PENDING_LIFETIME_MS };
   }
 }

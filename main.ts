@@ -1,11 +1,11 @@
-import { MarkdownPostProcessorContext, MarkdownRenderChild, Plugin } from 'obsidian';
+import { MarkdownPostProcessorContext, MarkdownRenderChild, Plugin, TFile } from 'obsidian';
 
 import { SEARCH_ICON, registerIcons } from './src/icons';
 import { KIF_FILE_VIEW_TYPE, KifFileView } from './src/kif-file-view';
-import { KifViewerHandle, renderKif } from './src/kif-viewer';
+import { RecordSource, RecordViewer } from './src/record-viewer';
 import { openHit } from './src/search/open-hit';
 import { SEARCH_VIEW_TYPE, SearchView } from './src/search/search-view';
-import { KIF_FILE_EXTENSIONS, sourceKey } from './src/search/sources';
+import { KIF_FILE_EXTENSIONS } from './src/search/sources';
 import { VaultIndexer } from './src/search/vault-indexer';
 import { ViewerRegistry } from './src/search/viewer-registry';
 import { DEFAULT_SETTINGS, ShogiViewSettings } from './src/settings';
@@ -36,24 +36,23 @@ export default class ShogiKifViewer extends Plugin {
   private renderCodeBlock(src: string, el: HTMLElement, ctx: MarkdownPostProcessorContext, format: SourceFormat): void {
     const child = new MarkdownRenderChild(el);
     ctx.addChild(child);
-    const handle = this.renderViewer(src, el, child, format);
-    const key = sourceKey(format, src);
-    // The file object keeps its path up to date when the note is renamed.
     const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
-    child.register(this.viewers.add(handle, () => ({
-      path: file?.path ?? ctx.sourcePath,
-      key,
-      line: ctx.getSectionInfo(el)?.lineStart ?? null,
-    })));
+    this.renderRecord({
+      format,
+      text: src,
+      file: file instanceof TFile ? file : null,
+      getLines: () => {
+        const section = ctx.getSectionInfo(el);
+        return section && { start: section.lineStart, end: section.lineEnd };
+      },
+    }, el, child);
   }
 
-  private renderViewer(src: string, el: HTMLElement, child: MarkdownRenderChild, format: SourceFormat): KifViewerHandle {
-    return renderKif(src, el, {
-      createRenderChild: () => child,
+  private renderRecord(record: RecordSource, el: HTMLElement, child: MarkdownRenderChild): void {
+    new RecordViewer(this.app, this.viewers, record, el, child, {
       controlButtonLabelMode: this.settings.controlButtonLabelMode,
       boardWidthMode: this.settings.boardWidthMode,
       boardWrapperWidth: this.settings.boardWrapperWidth,
-      sourceFormat: format,
       onSearchPosition: (position) => void this.openSearch(position),
     });
   }
@@ -62,9 +61,7 @@ export default class ShogiKifViewer extends Plugin {
     this.registerView(KIF_FILE_VIEW_TYPE, (leaf) => new KifFileView(leaf, (text, file, el) => {
       const child = new MarkdownRenderChild(el);
       child.load();
-      const handle = this.renderViewer(text, el, child, 'kif');
-      const key = sourceKey('kif', text);
-      child.register(this.viewers.add(handle, () => ({ path: file.path, key, line: null })));
+      this.renderRecord({ format: 'kif', text, file, getLines: () => null }, el, child);
       return () => child.unload();
     }));
     try {

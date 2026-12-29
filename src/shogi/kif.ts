@@ -1,6 +1,6 @@
 import { promoteKind } from './board';
 import { JAPANESE_KIND_MAP, JP_NUM_FULL, JP_NUM_KANJI, PIECE_NAME_PATTERN, parseSquare } from './notation';
-import type { ParsedMove, PieceKind, Square, VariationLine } from './types';
+import type { Commented, ParsedMove, PieceKind, Square, VariationLine } from './types';
 
 interface PieceTokenInfo {
   kind: PieceKind;
@@ -54,11 +54,20 @@ function parsePieceToken(token: string): PieceTokenInfo | null {
   };
 }
 
+export function createRootLine(): VariationLine {
+  return { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true, sourceLine: 0, commentLines: [] };
+}
+
+function addComment(target: Commented, text: string, sourceLine: number): void {
+  target.comment = target.comment ? `${target.comment}\n${text}` : text;
+  target.commentLines.push(sourceLine);
+}
+
 // Very small KIF move parser for lines like:
 // "   1 ２六歩(27)( 0:12/00:00:12)" or with comments lines starting with '*'
 export function parseKif(text: string): { header: Record<string,string>, root: VariationLine } {
   const header: Record<string,string> = {};
-  const root: VariationLine = { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true };
+  const root = createRootLine();
   interface ParseContext { line: VariationLine; prevMove?: ParsedMove; }
   const rootContext: ParseContext = { line: root };
   const contextStack: ParseContext[] = [rootContext];
@@ -68,7 +77,7 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
   const moveRe = new RegExp(`^\\s*(\\d+)\\s+((?:同(?:\\s|\\u3000)?)|[${JP_NUM_FULL}1-9${JP_NUM_KANJI}]{2})${piecePattern}(打?)(?:\\((\\d{2})\\))?(?:\\(([^\\)]*)\\))?`);
   const variationRe = /^変化：(\d+)手/;
 
-  for (const raw of lines) {
+  for (const [sourceLine, raw] of Array.from(lines.entries())) {
     const line = raw.trimEnd();
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -107,6 +116,8 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
         parent: { line: anchorContext.line, anchorMoveCount },
         leadVariations: [],
         isExpanded: false,
+        sourceLine,
+        commentLines: [],
       };
       if (anchorMove) {
         anchorMove.variations.push(variationLine);
@@ -117,17 +128,16 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
       continue;
     }
 
-    if (trimmed.includes('：')) {
-      const [k, v] = trimmed.split('：');
-      if (k && v) header[k.trim()] = v.trim();
+    // Before the headers, because a comment can contain a full-width colon too.
+    if (trimmed.startsWith('*')) {
+      const { line: current } = contextStack[contextStack.length - 1];
+      addComment(current.moves[current.moves.length - 1] ?? current, trimmed.slice(1).trim(), sourceLine);
       continue;
     }
 
-    if (trimmed.startsWith('*')) {
-      const ctx = contextStack[contextStack.length - 1];
-      if (ctx.prevMove) {
-        ctx.prevMove.comment = (ctx.prevMove.comment ? ctx.prevMove.comment + '\n' : '') + trimmed.slice(1).trim();
-      }
+    if (trimmed.includes('：')) {
+      const [k, v] = trimmed.split('：');
+      if (k && v) header[k.trim()] = v.trim();
       continue;
     }
 
@@ -173,7 +183,16 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
         rawTo: toToken || undefined,
         variations: [],
         areVariationsExpanded: false,
+        sourceLine,
+        commentLines: [],
       };
+      if (ctx.line.parent && !ctx.line.moves.length) {
+        // A comment between 変化 and the first move of the variation describes that move.
+        mv.comment = ctx.line.comment;
+        mv.commentLines = ctx.line.commentLines;
+        ctx.line.comment = undefined;
+        ctx.line.commentLines = [];
+      }
       ctx.line.moves.push(mv);
       ctx.prevMove = mv;
     }

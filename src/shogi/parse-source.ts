@@ -1,16 +1,16 @@
 import { emptyHands, handicapBoard, initialBoard } from './board';
 import { parseBodDiagram } from './bod';
 import { parseCsaPosition } from './csa';
-import { parseKif } from './kif';
+import { createRootLine, parseKif } from './kif';
 import { parseSfen } from './sfen';
-import type { ParsedSource, Position, Side, SourceFormat, VariationLine } from './types';
+import type { ParsedSource, Position, Side, SourceFormat } from './types';
 
 function turnLabel(turn: Side): string {
   return turn === 'B' ? '先手番' : '後手番';
 }
 
 function positionOnly(header: Record<string, string>, position: Position): ParsedSource {
-  const root: VariationLine = { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true };
+  const root = createRootLine();
   return {
     header,
     root,

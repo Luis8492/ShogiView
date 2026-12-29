@@ -1,15 +1,11 @@
 import { App, Plugin, TAbstractFile, TFile } from 'obsidian';
 
 import { IndexedGame, PositionIndex, indexGame } from './position-index';
-import { KIF_FILE_EXTENSIONS, decodeKifFile, extractShogiBlocks } from './sources';
+import { decodeKifFile, extractShogiBlocks, isKifExtension } from './sources';
 import type { ShogiBlock } from './sources';
 
 const FILES_PER_BATCH = 16;
 const YIELD_INTERVAL_MS = 30;
-
-function isKifFile(file: TFile): boolean {
-  return KIF_FILE_EXTENSIONS.includes(file.extension.toLowerCase());
-}
 
 /** Indexes one record; text that cannot be parsed is left out of the search. */
 function tryIndexGame(path: string, blockIndex: number | null, block: Pick<ShogiBlock, 'text' | 'format'>): IndexedGame[] {
@@ -56,7 +52,7 @@ export class VaultIndexer {
   }
 
   private isRelevant(file: TFile): boolean {
-    return file.extension === 'md' || isKifFile(file);
+    return file.extension === 'md' || isKifExtension(file.extension);
   }
 
   private async readStaleFiles(onProgress: (done: number, total: number) => void): Promise<void> {
@@ -86,7 +82,7 @@ export class VaultIndexer {
       return;
     }
     try {
-      if (isKifFile(file)) {
+      if (isKifExtension(file.extension)) {
         const text = decodeKifFile(await this.app.vault.readBinary(file));
         this.index.set(path, tryIndexGame(path, null, { format: 'kif', text }));
       } else {

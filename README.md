@@ -16,6 +16,7 @@
 * Interactive Shogi board with real-time updates
 * Display captured pieces and highlight move origin/destination
 * Show comments, elapsed time, and metadata (event, opening, etc.)
+* Edit comments next to the board, and link from them to notes or to moves in other records
 
 ### Navigation & Playback
 
@@ -155,6 +156,34 @@ P-00FU
 
 Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 
+### Editing comments
+
+Select the comment below the board to edit it. Click outside the text or press Ctrl+Enter (Cmd+Enter on macOS) to save, or press Esc to cancel. The comment is written to the note as `*` lines below the move, or above the first move for the starting position. Remove all the text to delete the comment.
+
+This works for `kif` code blocks in notes. If a note has several identical blocks and Obsidian does not tell which one a viewer belongs to, the comment is not saved and a message is shown.
+
+### Links in comments
+
+Write `[[note]]`, `[[note#heading]]` or `[[note|text]]` in a comment to link to a note. Hold Ctrl (Cmd on macOS) to open it in a new tab.
+
+To link to a move in a record, put the move after `#`:
+
+| Link | Points at |
+| --- | --- |
+| `[[note#move42]]` | Move 42 of the main line |
+| `[[note#var38/move42]]` | Move 42 in the variation that starts at move 38 |
+| `[[note#var38-2/move42]]` | The same in the second variation that starts at move 38 |
+| `[[note#var38/var40/move42]]` | Move 42 in a variation within that variation |
+| `[[note#KIF2/move42]]` | Move 42 of the second `kif` block in the note |
+| `[[note#move0]]` | The starting position |
+| `[[game.kif#move42]]` | Move 42 of a standalone KIF file |
+| `[[#move42]]` | Move 42 of the same record |
+
+You do not have to write these by hand: go to the move and select **Copy link 🔗**, then paste the link into a comment. If you do type them, case and spaces do not matter, and the Japanese forms `42手`, `変化38手/42手` and `棋譜2/42手` work too.
+
+* Links to moves work in comments only. Elsewhere in a note, they open the note without going to the move.
+* Obsidian does not treat text in code blocks as links. Links in comments do not appear in backlinks or the graph, and they are not updated when you rename a note.
+
 ### Searching for a position
 
 1. Start from a position in one of these ways:
@@ -211,7 +240,7 @@ When board width changes, cell size is scaled and piece text (including captured
   * Promoted pieces written as `龍` / `竜`, `成銀` / `全`, `成桂` / `圭`, `成香` / `杏`
   * Original coordinates `(27)`
   * Time notation `( 0:12/00:00:12)`
-* Comment lines starting with `*` are attached to the preceding move
+* Comment lines starting with `*` are attached to the preceding move. Before the first move, they are attached to the starting position; right after `変化：n手`, to the first move of the variation
 * Variations defined by `変化：n手` are expanded into a move tree
 * Handicap games (`手合割`, from `香落ち` to `十枚落ち`) start from the reduced board with gote (上手) to move
 * A board diagram at the top of the record sets the starting position
