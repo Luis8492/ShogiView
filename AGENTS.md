@@ -1,5 +1,5 @@
 # Dev note
-- test build `npm run build` before making PR.
+- test build `npm run build` and run `npm run lint` before making PR.
 - run `npm test` after changing `src/shogi/`, `src/search/`, `src/comments/` or `src/links/`.
 - 画面や Obsidian の API に関わる変更は、報告の前に本物の Obsidian で動作を確認する。手順は「本物の Obsidian での動作確認」を参照。
 
@@ -13,7 +13,7 @@
 
 ## Environment & tooling
 
-- Node.js: use current LTS (Node 18+ recommended).
+- Node.js: use current LTS (20.19 or later; `eslint-plugin-obsidianmd` requires it).
 - **Package manager: npm** (required for this sample - `package.json` defines npm scripts and dependencies).
 - **Bundler: esbuild** (required for this sample - `esbuild.config.mjs` and build scripts depend on it). Alternative bundlers like Rollup or webpack are acceptable for other projects if they bundle all external dependencies into `main.js`.
 - Types: `obsidian` type definitions.
@@ -40,10 +40,10 @@ npm run build
 
 ## Linting
 
-- To use eslint install eslint from terminal: `npm install -g eslint`
-- To use eslint to analyze this project use this command: `eslint main.ts`
-- eslint will then create a report with suggestions for code improvement by file and line number.
-- If your source code is in a folder, such as `src`, you can use eslint with this command to analyze all files in that folder: `eslint ./src/`
+- `npm run lint` で、公式ディレクトリの自動審査とほぼ同じルール(`eslint-plugin-obsidianmd`)を確認できる。
+- 審査の対象から外れるのは、`scripts/`、`tests/` など決まった名前のものだけ。Obsidian の中で動かない開発用のコード(`scripts/preview/` など)はその下に置く。
+- 審査は `styles.css` も見る。`!important`、同じプロパティの重複、`column-gap`(`gap` を使う)は指摘される。
+- 設定画面の `getSettingDefinitions()` を求める警告は残してある。Obsidian 1.13 以降の API なので、`minAppVersion` を上げるときに移行する。
 
 ## File & folder conventions
 
@@ -101,8 +101,9 @@ npm run build
 ## Versioning & releases
 
 - Bump `version` in `manifest.json` (SemVer) and update `versions.json` to map plugin version → minimum app version.
-- Create a GitHub release whose tag exactly matches `manifest.json`'s `version`. Do not use a leading `v`.
-- Attach `manifest.json`, `main.js`, and `styles.css` (if present) to the release as individual assets.
+- Push a tag that exactly matches `manifest.json`'s `version`. Do not use a leading `v`. `.github/workflows/release.yml` then builds the plugin, attests the files, and creates a draft release with `main.js`, `manifest.json` and `styles.css`.
+- Edit the notes of the draft and publish it. Keep the version in the release name, for example `1.2.1: Cleaner view for single positions`.
+- Do not replace the attached files with ones built elsewhere: the attestation covers only the files that the workflow built.
 - After the initial release, follow the process to add/update your plugin in the community catalog as required.
 
 ## Security, privacy, and compliance
@@ -254,7 +255,7 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
 
 ## 本物の Obsidian での動作確認
 
-クラウドのコンテナ(Linux、画面なし)でも、公式リリースの Obsidian を仮想ディスプレイで起動し、Playwright から操作できる。ホットキーの横取り、ライブプレビューの挙動、ビューアの作り直しなどは、`preview/` やモックでは再現できない。
+クラウドのコンテナ(Linux、画面なし)でも、公式リリースの Obsidian を仮想ディスプレイで起動し、Playwright から操作できる。ホットキーの横取り、ライブプレビューの挙動、ビューアの作り直しなどは、`scripts/preview/` やモックでは再現できない。
 
 1. Obsidian と、プラグインを入れたテスト用 Vault を用意する。`OBS` はリポジトリの外の作業用ディレクトリにする。
 

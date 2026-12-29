@@ -1,6 +1,6 @@
-import { renderKif } from '../src/kif-viewer';
-import { PositionIndex, indexGame } from '../src/search/position-index';
-import { SearchPanel } from '../src/search/search-panel';
+import { renderKif } from '../../src/kif-viewer';
+import { PositionIndex, indexGame } from '../../src/search/position-index';
+import { SearchPanel } from '../../src/search/search-panel';
 
 type CreateElOptions = {
   cls?: string | string[];
@@ -50,6 +50,19 @@ const installDomHelpers = () => {
   if (!proto.createSpan) {
     proto.createSpan = function createSpan(options?: CreateElOptions) {
       return this.createEl?.('span', options) as HTMLSpanElement;
+    };
+  }
+
+  const elementProto = Element.prototype as any;
+  if (!elementProto.createSvg) {
+    elementProto.createSvg = function createSvg(tag: string, options?: { cls?: string; attr?: Record<string, string | number> }) {
+      const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      if (options?.cls) element.setAttribute('class', options.cls);
+      Object.entries(options?.attr ?? {}).forEach(([key, value]) => {
+        element.setAttribute(key, String(value));
+      });
+      this.appendChild(element);
+      return element;
     };
   }
 

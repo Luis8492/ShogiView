@@ -11,13 +11,13 @@ const resolvedPort = argPort
 const port = Number.isFinite(resolvedPort) ? resolvedPort : defaultPort;
 
 const context = await esbuild.context({
-  entryPoints: ["preview/preview.ts"],
+  entryPoints: ["scripts/preview/preview.ts"],
   bundle: true,
   format: "esm",
   target: "es2018",
   sourcemap: "inline",
   logLevel: "info",
-  outfile: "preview/preview.js",
+  outfile: "scripts/preview/preview.js",
 });
 
 await context.watch();
@@ -27,5 +27,5 @@ const server = await context.serve({
 });
 
 const host = server.host ?? "localhost";
-const url = `http://${host}:${server.port}/preview/index.html`;
+const url = `http://${host}:${server.port}/scripts/preview/index.html`;
 console.log(`UI preview available at ${url}`);

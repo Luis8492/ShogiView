@@ -16,7 +16,7 @@ main.js
 *.map
 
 # Preview bundle output
-preview/preview.js
+scripts/preview/preview.js
 
 # Playwright artifacts
 artifacts/

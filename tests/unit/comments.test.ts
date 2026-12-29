@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import test from 'node:test';
+import { test } from 'node:test';
 
 import { splitComment } from '../../src/comments/comment-links';
 import { applyLineEdit, editComment } from '../../src/comments/edit-comment';

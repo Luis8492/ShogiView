@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import test from 'node:test';
+import { test } from 'node:test';
 
 import { parseSource } from '../../src/shogi/parse-source';
 import { playLine, walkPositions } from '../../src/shogi/replay';
