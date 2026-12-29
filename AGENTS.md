@@ -290,7 +290,9 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
      const trust = page.locator('.mod-trust-folder button').last();
      if (await trust.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
        await trust.click();
-       await page.keyboard.press('Escape'); // 続けて開く設定画面を閉じる
+       // 続けて設定画面が別ウィンドウで開く。残すとそちらがアクティブ扱いになり、通知(Notice)もそちらに出る。
+       await page.waitForFunction(() => activeDocument !== document, null, { timeout: 3000 }).catch(() => {});
+       await page.evaluate(() => app.setting.close());
      }
      await page.waitForFunction(() => app.plugins.plugins['shogi-kif-viewer']);
      // mode: 'preview' は閲覧モード、'source' はライブプレビュー
