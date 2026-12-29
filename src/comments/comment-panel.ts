@@ -100,7 +100,7 @@ export class CommentPanel {
     this.el.empty();
     const textarea = this.el.createEl('textarea', {
       cls: 'comment-editor',
-      attr: { 'aria-label': 'Comment', placeholder: 'Comment. Link to a note with [[note]] or to a move with [[note#42手]].' },
+      attr: { 'aria-label': 'Comment', placeholder: 'Comment. Link to a note with [[note]] or to a move with [[note#move42]].' },
     });
     textarea.value = this.drafts.get(target) ?? target.comment ?? '';
     this.editing = { target, textarea };

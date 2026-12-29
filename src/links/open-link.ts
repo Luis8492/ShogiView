@@ -9,7 +9,7 @@ import type { MoveRef } from '../shogi/types';
 import { parseMoveLink, resolveMoveLink } from './move-link';
 import type { MoveLink } from './move-link';
 
-/** Finds the note or file a link points at. A link such as `[[#42手]]` stays in the same file. */
+/** Finds the note or file a link points at. A link such as `[[#move42]]` stays in the same file. */
 export function findLinkedFile(app: App, linktext: string, sourcePath: string): TFile | null {
   const { path } = parseLinktext(linktext);
   if (path) return app.metadataCache.getFirstLinkpathDest(path, sourcePath);
@@ -37,7 +37,7 @@ function hasHeading(app: App, file: TFile, subpath: string): boolean {
   return cache !== null && resolveSubpath(cache, subpath) !== null;
 }
 
-/** Opens a link from a comment. In addition to what Obsidian supports, it can point at a move: `[[note#42手]]`. */
+/** Opens a link from a comment. In addition to what Obsidian supports, it can point at a move: `[[note#move42]]`. */
 export async function openLink(
   app: App,
   viewers: ViewerRegistry,

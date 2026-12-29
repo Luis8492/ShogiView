@@ -8,7 +8,7 @@ interface Branch {
   ordinal: number;
 }
 
-/** The part of a link after `#`, such as `棋譜2/変化38手/42手`. */
+/** The part of a link after `#`, such as `KIF2/var38/move42`. */
 export interface MoveLink {
   /** Which KIF block of the note, from 1. Null if the link does not say. */
   gameNumber: number | null;
@@ -18,12 +18,20 @@ export interface MoveLink {
   moveNumber: number;
 }
 
-const MOVE_LINK_RE = /^(?:棋譜(\d+)\/)?((?:変化\d+手(?:-\d+)?\/)*)(\d+)手目?$/;
-const BRANCH_RE = /変化(\d+)手(?:-(\d+))?\//g;
+const MOVE_LINK_RE = /^(?:kif(\d+)\/)?((?:var\d+(?:-\d+)?\/)*)move(\d+)$/;
+const BRANCH_RE = /var(\d+)(?:-(\d+))?\//g;
+
+/** Brings links typed by hand into the usual form. They can also use the Japanese words, as in `棋譜2/変化38手/42手`. */
+function normalizeSubpath(subpath: string): string {
+  // NFKC turns full-width digits, slashes and hyphens into the plain ones.
+  return subpath.replace(/^#/, '').normalize('NFKC').replace(/\s/g, '').toLowerCase()
+    .replace(/棋譜(\d+)/, 'kif$1')
+    .replace(/変化(\d+)手/g, 'var$1')
+    .replace(/(^|\/)(\d+)手目?$/, '$1move$2');
+}
 
 export function parseMoveLink(subpath: string): MoveLink | null {
-  // NFKC turns full-width digits, slashes and hyphens into the plain ones.
-  const match = subpath.replace(/^#/, '').normalize('NFKC').replace(/\s/g, '').match(MOVE_LINK_RE);
+  const match = normalizeSubpath(subpath).match(MOVE_LINK_RE);
   if (!match) return null;
   const [, gameNumber, branches, moveNumber] = match;
   return {
@@ -54,14 +62,14 @@ export function resolveMoveLink(root: VariationLine, { branches, moveNumber }: M
   return moveIndex < 0 ? null : { lineIndex: enumerateLines(root).indexOf(line), moveIndex };
 }
 
-/** Writes the part of a link that names the move, such as `変化38手/42手`. */
+/** Writes the part of a link that names the move, such as `var38/move42`. */
 export function formatMovePath(root: VariationLine, { lineIndex, moveIndex }: MoveRef): string {
   let line = enumerateLines(root)[lineIndex];
-  let path = `${line.moves[moveIndex]?.n ?? 0}手`;
+  let path = `move${line.moves[moveIndex]?.n ?? 0}`;
   while (line.parent) {
     const { startMoveNumber: start, parent } = line;
     const ordinal = variationsFrom(parent.line, start).indexOf(line) + 1;
-    path = `変化${start}手${ordinal > 1 ? `-${ordinal}` : ''}/${path}`;
+    path = `var${start}${ordinal > 1 ? `-${ordinal}` : ''}/${path}`;
     line = parent.line;
   }
   return path;

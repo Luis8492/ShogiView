@@ -80,8 +80,8 @@ test('tells identical blocks apart by their lines', () => {
 });
 
 test('finds wikilinks in comments', () => {
-  assert.deepStrictEqual(splitComment('see [[note]] or [[a/b#42手|this]].\n[[c#d]] [x] [[]]'), [
-    'see ', { linktext: 'note', label: 'note' }, ' or ', { linktext: 'a/b#42手', label: 'this' }, '.\n',
+  assert.deepStrictEqual(splitComment('see [[note]] or [[a/b#move42|this]].\n[[c#d]] [x] [[]]'), [
+    'see ', { linktext: 'note', label: 'note' }, ' or ', { linktext: 'a/b#move42', label: 'this' }, '.\n',
     { linktext: 'c#d', label: 'c > d' }, ' [x] [[]]',
   ]);
 });
@@ -104,23 +104,24 @@ test('writes a link for every move and finds the move again', () => {
     return path;
   }));
   assert.deepStrictEqual(paths, [
-    ['1手', '2手', '3手', '4手'],
-    ['変化1手/1手'],
-    ['変化3手/3手', '変化3手/4手', '変化3手/5手'],
-    ['変化3手/変化5手/5手'],
-    ['変化3手-2/3手'],
+    ['move1', 'move2', 'move3', 'move4'],
+    ['var1/move1'],
+    ['var3/move3', 'var3/move4', 'var3/move5'],
+    ['var3/var5/move5'],
+    ['var3-2/move3'],
   ]);
-  assert.strictEqual(formatMovePath(root, START), '0手');
+  assert.strictEqual(formatMovePath(root, START), 'move0');
   assert.deepStrictEqual(resolveMoveLink(root, { gameNumber: null, branches: [], moveNumber: 0 }), START);
 });
 
 test('reads links typed by hand and rejects other subpaths', () => {
-  assert.deepStrictEqual(parseMoveLink('#棋譜２／変化３８手－２／４２手目'), {
-    gameNumber: 2, branches: [{ start: 38, ordinal: 2 }], moveNumber: 42,
-  });
-  for (const subpath of ['', '#heading', '#^42', '#42', '#42手の局面', '#変化3手']) assert.strictEqual(parseMoveLink(subpath), null);
+  for (const subpath of ['#KIF2/var38-2/move42', '#kif 2/Var 38-2/Move 42', '#棋譜２／変化３８手－２／４２手目']) {
+    assert.deepStrictEqual(parseMoveLink(subpath), { gameNumber: 2, branches: [{ start: 38, ordinal: 2 }], moveNumber: 42 });
+  }
+  assert.deepStrictEqual(parseMoveLink('#42手'), parseMoveLink('#move42'));
+  for (const subpath of ['', '#heading', '#^42', '#42', '#move', '#move42b', '#remove42', '#var3', '#KIF2', '#42手の局面', '#変化3手']) assert.strictEqual(parseMoveLink(subpath), null);
   const { root } = parseKif(TREE);
-  for (const subpath of ['#5手', '#変化4手/4手', '#変化3手-3/3手']) {
+  for (const subpath of ['#move5', '#var4/move4', '#var3-3/move3']) {
     const link = parseMoveLink(subpath);
     assert.ok(link);
     assert.strictEqual(resolveMoveLink(root, link), null);

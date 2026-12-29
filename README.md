@@ -170,16 +170,16 @@ To link to a move in a record, put the move after `#`:
 
 | Link | Points at |
 | --- | --- |
-| `[[note#42手]]` | Move 42 of the main line |
-| `[[note#変化38手/42手]]` | Move 42 in the variation that starts at move 38 |
-| `[[note#変化38手-2/42手]]` | The same in the second variation that starts at move 38 |
-| `[[note#変化38手/変化40手/42手]]` | Move 42 in a variation within that variation |
-| `[[note#棋譜2/42手]]` | Move 42 of the second `kif` block in the note |
-| `[[note#0手]]` | The starting position |
-| `[[game.kif#42手]]` | Move 42 of a standalone KIF file |
-| `[[#42手]]` | Move 42 of the same record |
+| `[[note#move42]]` | Move 42 of the main line |
+| `[[note#var38/move42]]` | Move 42 in the variation that starts at move 38 |
+| `[[note#var38-2/move42]]` | The same in the second variation that starts at move 38 |
+| `[[note#var38/var40/move42]]` | Move 42 in a variation within that variation |
+| `[[note#KIF2/move42]]` | Move 42 of the second `kif` block in the note |
+| `[[note#move0]]` | The starting position |
+| `[[game.kif#move42]]` | Move 42 of a standalone KIF file |
+| `[[#move42]]` | Move 42 of the same record |
 
-You do not have to write these by hand: go to the move and select **Copy link 🔗**, then paste the link into a comment.
+You do not have to write these by hand: go to the move and select **Copy link 🔗**, then paste the link into a comment. If you do type them, case and spaces do not matter, and the Japanese forms `42手`, `変化38手/42手` and `棋譜2/42手` work too.
 
 * Links to moves work in comments only. Elsewhere in a note, they open the note without going to the move.
 * Obsidian does not treat text in code blocks as links. Links in comments do not appear in backlinks or the graph, and they are not updated when you rename a note.

@@ -109,7 +109,7 @@ export class RecordViewer {
         return;
       }
       const gameNumber = blocks.filter(({ format }) => format === 'kif').indexOf(block) + 1;
-      if (gameNumber > 1) game = `棋譜${gameNumber}/`;
+      if (gameNumber > 1) game = `KIF${gameNumber}/`;
     }
     const link = `[[${this.app.metadataCache.fileToLinktext(file, '', true)}#${game}${movePath}]]`;
     try {
