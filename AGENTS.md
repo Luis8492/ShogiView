@@ -102,6 +102,7 @@ npm run build
 
 - Bump `version` in `manifest.json` (SemVer) and update `versions.json` to map plugin version → minimum app version.
 - Push a tag that exactly matches `manifest.json`'s `version`. Do not use a leading `v`. `.github/workflows/release.yml` then builds the plugin, attests the files, and creates a draft release with `main.js`, `manifest.json` and `styles.css`.
+- Merge the new version into the default branch only after the release is published: push the tag from a working branch. Obsidian reads the version from `manifest.json` on the default branch and downloads the release with that number, so installing and updating fail while the release does not exist.
 - Edit the notes of the draft and publish it. Keep the version in the release name, for example `1.2.1: Cleaner view for single positions`.
 - Do not replace the attached files with ones built elsewhere: the attestation covers only the files that the workflow built.
 - After the initial release, follow the process to add/update your plugin in the community catalog as required.
