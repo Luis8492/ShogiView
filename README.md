@@ -349,6 +349,6 @@ artifacts/ui-preview.png
 
 ## License
 
-MIT License. See `LICENSE` for details.
+BSD Zero Clause License (0BSD). See `LICENSE` for details.
 
 The characters on the realistic pieces are outlines of [Shippori Mincho B1](https://github.com/fontdasu/ShipporiMincho), licensed under the SIL Open Font License 1.1.
