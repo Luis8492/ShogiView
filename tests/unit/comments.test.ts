@@ -136,6 +136,7 @@ test('gives the viewer that replaces another its position', () => {
       container: { ownerDocument: {} } as HTMLElement,
       goTo: (next) => { state.ref = next; },
       currentRef: () => state.ref,
+      setBoardStyle: () => {},
     };
     return { state, handle };
   };

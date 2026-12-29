@@ -33,6 +33,11 @@ export default class ShogiKifViewer extends Plugin {
     await this.saveData(this.settings);
   }
 
+  /** Applies the board style to the viewers that are already open. */
+  updateBoardStyle(): void {
+    this.viewers.setBoardStyle(this.settings.boardStyle);
+  }
+
   private renderCodeBlock(src: string, el: HTMLElement, ctx: MarkdownPostProcessorContext, format: SourceFormat): void {
     const child = new MarkdownRenderChild(el);
     ctx.addChild(child);
@@ -50,6 +55,7 @@ export default class ShogiKifViewer extends Plugin {
 
   private renderRecord(record: RecordSource, el: HTMLElement, child: MarkdownRenderChild): void {
     new RecordViewer(this.app, this.viewers, record, el, child, {
+      boardStyle: this.settings.boardStyle,
       controlButtonLabelMode: this.settings.controlButtonLabelMode,
       boardWidthMode: this.settings.boardWidthMode,
       boardWrapperWidth: this.settings.boardWrapperWidth,

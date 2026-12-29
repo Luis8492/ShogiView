@@ -15,6 +15,7 @@
 * Render Shogi data embedded in Markdown code blocks (`kif`, `sfen`, `bod`, `csa`)
 * Interactive Shogi board with real-time updates
 * Display captured pieces and highlight move origin/destination
+* Two board styles: plain characters, or a wooden board with shogi pieces
 * Show comments, elapsed time, and metadata (event, opening, etc.)
 * Edit comments next to the board, and link from them to notes or to moves in other records
 
@@ -213,17 +214,22 @@ The first search of a session reads the notes in the vault. After that, only cha
 
 You can change viewer display settings from **Settings → Community plugins → ShogiView**:
 
-1. In **Control button labels**, choose one of:
+1. In **Board style**, choose one of:
+   * **Simple** (`simple`, default): pieces are plain characters in the colors of your theme, with the pieces in hand on the left and right of the board.
+   * **Realistic** (`realistic`): a wooden board with shogi pieces, the same as in [ShogiBoard](https://github.com/Luis8492/ShogiBoard). Players and pieces in hand are on stands above and below the board, and pieces move when you step forward or use autoplay. They do not move if your system is set to reduce motion.
+
+   The change also applies to boards that are already open. Position search always uses plain characters.
+2. In **Control button labels**, choose one of:
    * **Text + icon** (`text-with-icon`)
      * `First ⏮` / `Back ◀` / `Forward ▶` / `Last ⏭`
      * `Autoplay ▶` (stopped) / `Pause ⏸` (playing)
    * **Icon only** (`icon-only`)
      * `⏮` / `◀` / `▶` / `⏭`
      * `▶` (stopped) / `⏸` (playing)
-2. In **Board width mode**, choose one of:
-   * **Auto** (`auto`): board-wrapper width is derived from the smaller value of the note reading area width and height.
+3. In **Board width mode**, choose one of:
+   * **Auto** (`auto`): board-wrapper width is derived from the smaller value of the note reading area width and height. The realistic board is made to fit on the screen together with its stands.
    * **Manual** (`manual`): board-wrapper width is fixed to the value in **Board wrapper width (px)**.
-3. In **Board wrapper width (px)**, set a width between `360` and `1400` when manual mode is selected. The value is applied when you press **Enter** or leave the field.
+4. In **Board wrapper width (px)**, set a width between `360` and `1400` when manual mode is selected. The value is applied when you press **Enter** or leave the field.
 
 When board width changes, cell size is scaled and piece text (including captured pieces) scales with the same ratio, so promoted piece rendering remains visually consistent.
 
@@ -302,7 +308,7 @@ npm run ui:serve
 ```
 
 Open the printed URL (typically `http://localhost:4173/preview/index.html`).
-This preview uses a lightweight mock environment but renders the same UI as the plugin.
+This preview uses a lightweight mock environment but renders the same UI as the plugin. Add `?board=realistic` to the URL to see the realistic board.
 
 ---
 
@@ -338,3 +344,5 @@ artifacts/ui-preview.png
 ## License
 
 MIT License. See `LICENSE` for details.
+
+The characters on the realistic pieces are outlines of [Shippori Mincho B1](https://github.com/fontdasu/ShipporiMincho), licensed under the SIL Open Font License 1.1.

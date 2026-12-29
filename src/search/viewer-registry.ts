@@ -1,4 +1,5 @@
 import type { KifViewerHandle } from '../kif-viewer';
+import type { BoardStyle } from '../settings';
 import type { MoveRef } from '../shogi/types';
 import type { LineRange } from './sources';
 
@@ -32,7 +33,8 @@ function isAt({ path, key, lines }: ViewerLocation, target: RecordLocation): boo
 }
 
 function passFocus(from: HTMLElement, to: HTMLElement): void {
-  if (from.ownerDocument.activeElement !== from) return;
+  const { activeElement } = from.ownerDocument;
+  if (!activeElement || !from.contains(activeElement)) return;
   // The new viewer is not in the document yet.
   window.requestAnimationFrame(() => to.focus({ preventScroll: true }));
 }
@@ -54,6 +56,10 @@ export class ViewerRegistry {
       if (this.pending.replaced) passFocus(this.pending.replaced.container, handle.container);
     }
     return () => this.viewers.delete(viewer);
+  }
+
+  setBoardStyle(style: BoardStyle): void {
+    for (const { handle } of this.viewers) handle.setBoardStyle(style);
   }
 
   show(target: RecordLocation, ref: MoveRef): void {

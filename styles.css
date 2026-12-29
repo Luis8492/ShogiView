@@ -506,6 +506,148 @@ user-select: none;
   box-shadow: inset 0 0 0 2px var(--shogi-highlight-from-ring);
   background-color: var(--shogi-highlight-from-bg);
 }
+
+/* Realistic board. Colors and proportions are those of ShogiBoard. 1cqw is 1% of the width of the board. */
+.shogi-kif.is-realistic .board-area {
+  width: 100%; /* Without it, the height is worked out for a narrower board, and the rest is cut off. */
+}
+.shogi-kif.is-realistic .board-wrapper {
+  --shogi-board-color: #e3b66b;
+  --shogi-stand-color: #96602c;
+  --shogi-board-line-color: #4a3517;
+  --shogi-piece-color: #f6dfae;
+  --shogi-piece-border-color: #8d6c37;
+  --shogi-piece-edge-color: #5a3a12;
+  --shogi-piece-text-color: #1d1712;
+  --shogi-piece-promoted-color: #b5231d;
+  --shogi-last-move-color: #fff3a8;
+  display: block;
+  justify-items: normal;
+  container-type: inline-size;
+}
+.theme-dark .shogi-kif.is-realistic .board-wrapper {
+  --shogi-board-color: #d3a75f;
+  --shogi-stand-color: #7a4f26;
+  --shogi-board-line-color: #2e200c;
+  --shogi-piece-color: #f3ddab;
+}
+.shogi-kif .wooden-board {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0.9cqw 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.shogi-kif .board-wood {
+  fill: var(--shogi-board-color);
+}
+.shogi-kif .board-grid {
+  stroke: var(--shogi-board-line-color);
+  stroke-width: 1.6px;
+  fill: none;
+}
+.shogi-kif .board-frame {
+  stroke: var(--shogi-board-line-color);
+  stroke-width: 4px;
+  fill: none;
+}
+.shogi-kif .board-star,
+.shogi-kif .board-label {
+  fill: var(--shogi-board-line-color);
+}
+.shogi-kif .board-label {
+  font-size: 26px;
+  text-anchor: middle;
+}
+.shogi-kif .wooden-board .highlight-to {
+  fill: var(--shogi-last-move-color);
+  fill-opacity: 0.75;
+}
+.shogi-kif .wooden-board .highlight-from {
+  fill: var(--shogi-last-move-color);
+  fill-opacity: 0.35;
+}
+.shogi-kif .piece-body {
+  fill: var(--shogi-piece-color);
+  stroke: var(--shogi-piece-border-color);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+.shogi-kif .piece-edge {
+  fill: var(--shogi-piece-edge-color);
+  fill-opacity: 0.55;
+}
+.shogi-kif .piece-glyph {
+  fill: var(--shogi-piece-text-color);
+}
+.shogi-kif .piece-glyph.is-promoted {
+  fill: var(--shogi-piece-promoted-color);
+}
+/* Seen only while a piece moves */
+.shogi-kif .piece-shadow {
+  fill: #1d1207;
+  opacity: 0;
+}
+.shogi-kif .until-landing {
+  opacity: 0;
+}
+.shogi-kif .piece-stand {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  height: 9.5cqw;
+  margin: 0 1cqw;
+  padding: 0 1cqw 0 1.8cqw;
+  border-radius: 1.1cqw;
+  background: var(--shogi-stand-color);
+  color: #f7ecdb;
+  font-size: max(12px, 2.6cqw);
+  line-height: 1.2;
+}
+.shogi-kif .piece-stand.is-turn {
+  color: #fff;
+  font-weight: 700;
+}
+.shogi-kif .piece-stand-player {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.shogi-kif .piece-stand-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.shogi-kif .piece-stand-name:not(:last-child) {
+  -webkit-line-clamp: 1;
+}
+.shogi-kif .piece-stand-time {
+  overflow: hidden;
+  font-size: 0.85em;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shogi-kif .piece-stand-pieces {
+  display: flex;
+}
+.shogi-kif .piece-stand-pieces svg {
+  width: 8.8cqw;
+  height: 9cqw;
+  overflow: visible;
+}
+.shogi-kif .piece-count {
+  fill: #fff;
+  stroke: #3a2208;
+  stroke-width: 7px;
+  paint-order: stroke fill;
+  font-size: 40px;
+  font-weight: 800;
+  text-anchor: end;
+}
+
 .shogi-kif .meta {
 margin-top: 6px; font-size: .9em; opacity: .9;
 }
