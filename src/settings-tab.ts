@@ -54,9 +54,7 @@ export class ShogiViewSettingTab extends PluginSettingTab {
       widthValueSetting.settingEl.toggleClass('is-disabled', !isManual);
       widthValueSetting.controlEl.toggleClass('is-disabled', !isManual);
       const input = widthValueSetting.controlEl.querySelector('input');
-      if (input instanceof HTMLInputElement) {
-        input.disabled = !isManual;
-      }
+      if (input) input.disabled = !isManual;
     };
 
     const commitManualWidth = async (text: TextComponent) => {

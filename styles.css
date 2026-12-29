@@ -23,16 +23,14 @@
 .shogi-kif .tree-viewport {
     scrollbar-width: auto;
     scrollbar-color: var(--text-muted) transparent;
-    flex: 1;
     width: 100%;
     height: 100%;
     
-    overflow: auto !important; 
+    overflow: auto; 
     
     position: relative;
     display: block;
     
-    scrollbar-gutter: scroll; 
     max-height: 300px; 
     
     /* レイアウト維持のための設定 */
@@ -40,6 +38,8 @@
     border-top: 1px solid var(--background-modifier-border);
     background-color: var(--background-primary-alt);
     margin-top: 8px;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .shogi-kif::-webkit-scrollbar,
@@ -147,8 +147,7 @@ grid-template-columns: auto auto auto;
 grid-template-areas: 'gote board sente';
 justify-items: center;
 align-items: center;
-column-gap: 12px;
-row-gap: 6px;
+gap: 6px 12px;
 width: min(100%, var(--shogi-board-wrapper-width));
 }
 
@@ -161,7 +160,7 @@ width: min(100%, var(--shogi-board-wrapper-width));
 .shogi-kif .board-with-coordinates .board-middle {
  display: grid;
  grid-template-columns: auto max-content auto;
- column-gap: 6px;
+ gap: 0 6px;
  align-items: center;
 }
 
@@ -428,9 +427,6 @@ color: var(--shogi-prefix-sente-color);
 }
 .shogi-kif .move-prefix-gote {
 color: var(--shogi-prefix-gote-color);
-}
-.shogi-kif .is-hidden {
-display: none !important;
 }
 .shogi-kif .hands {
  display: flex;

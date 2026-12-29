@@ -189,7 +189,7 @@ export class QueryEditor {
     this.drag.addSource(cell, { type: 'square', square });
     cell.addEventListener('contextmenu', (event) => {
       event.preventDefault();
-      if ((event as PointerEvent).pointerType === 'touch') return; // A long press picks the piece up.
+      if (event.pointerType === 'touch') return; // A long press picks the piece up.
       this.state.turnOver(square);
       this.changed();
     });
