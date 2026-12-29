@@ -884,24 +884,8 @@ export function renderKif(
 
     renderChild.registerDomEvent(container, 'keydown', (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const rawTarget = event.target;
-      const target = rawTarget instanceof HTMLElement ? rawTarget : null;
-      const activeElement =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-      const isEditable = (el: HTMLElement | null): boolean => {
-        if (!el) return false;
-        if (el.isContentEditable) return true;
-        const tag = el.tagName;
-        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      };
-
-      if (isEditable(target) || (target && target.closest('input, textarea, select, [contenteditable="true"]'))) {
-        return;
-      }
-      if (isEditable(activeElement) || (activeElement && activeElement.closest('input, textarea, select, [contenteditable="true"]'))) {
-        return;
-      }
+      // Only fields of the viewer itself count. In live preview, the viewer is inside the editor of the note.
+      if ((event.target as Element).closest('input, textarea, select')) return;
 
       switch (event.key) {
         case 'ArrowLeft':

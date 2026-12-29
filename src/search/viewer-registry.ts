@@ -33,7 +33,8 @@ function isAt({ path, key, lines }: ViewerLocation, target: RecordLocation): boo
 }
 
 function passFocus(from: HTMLElement, to: HTMLElement): void {
-  if (from.ownerDocument.activeElement !== from) return;
+  const { activeElement } = from.ownerDocument;
+  if (!activeElement || !from.contains(activeElement)) return;
   // The new viewer is not in the document yet.
   window.requestAnimationFrame(() => to.focus({ preventScroll: true }));
 }
