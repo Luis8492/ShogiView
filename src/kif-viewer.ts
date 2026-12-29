@@ -289,48 +289,84 @@ export function renderKif(
 
     const viewerRoot = container.createDiv({ cls: 'viewer-root' });
     const boardSection = viewerRoot.createDiv({ cls: 'board-section' });
-    const toolbar = boardSection.createDiv({ cls: 'toolbar' });
     const controlButtonLabelMode = resolveControlButtonLabelMode(options?.controlButtonLabelMode);
-    const btnFirst = toolbar.createEl('button', {
-      text: getControlButtonText(controlButtonLabelMode, 'first'),
-      attr: {
-        type: 'button',
-        'aria-label': 'Go to the first move (home)',
-        title: 'Go to the first move (home)',
-      },
-    });
-    const btnPrev = toolbar.createEl('button', {
-      text: getControlButtonText(controlButtonLabelMode, 'prev'),
-      attr: {
-        type: 'button',
-        'aria-label': 'Step back one move (arrrow-left)',
-        title: 'Step back one move (arrrow-left)',
-      },
-    });
-    const btnNext = toolbar.createEl('button', {
-      text: getControlButtonText(controlButtonLabelMode, 'next'),
-      attr: {
-        type: 'button',
-        'aria-label': 'Step forward one move (arrow-right)',
-        title: 'Step forward one move (arrow-right)',
-      },
-    });
-    const btnLast = toolbar.createEl('button', {
-      text: getControlButtonText(controlButtonLabelMode, 'last'),
-      attr: {
-        type: 'button',
-        'aria-label': 'Go to the final move (end)',
-        title: 'Go to the final move (end)',
-      },
-    });
-    const btnPlayPause = toolbar.createEl('button', {
-      text: getControlButtonText(controlButtonLabelMode, 'playPause'),
-      attr: {
-        type: 'button',
-        'aria-label': 'Autoplay (space)',
-        title: 'Autoplay (space)',
-      },
-    });
+
+    // A single position (sfen/bod/csa, or a KIF with no moves) has nothing to
+    // step through, so the move controls and the variation tree stay unrendered.
+    const hasMoves = hasAnyMoves(root);
+
+    let btnPlayPause: HTMLButtonElement | null = null;
+    let startMoveControls: HTMLDivElement | null = null;
+    let startMoveInput: HTMLInputElement | null = null;
+    let startMoveFeedback: HTMLSpanElement | null = null;
+
+    const toolbar = boardSection.createDiv({ cls: 'toolbar' });
+    if (hasMoves) {
+      const btnFirst = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'first'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Go to the first move (home)',
+          title: 'Go to the first move (home)',
+        },
+      });
+      const btnPrev = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'prev'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Step back one move (arrrow-left)',
+          title: 'Step back one move (arrrow-left)',
+        },
+      });
+      const btnNext = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'next'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Step forward one move (arrow-right)',
+          title: 'Step forward one move (arrow-right)',
+        },
+      });
+      const btnLast = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'last'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Go to the final move (end)',
+          title: 'Go to the final move (end)',
+        },
+      });
+      btnPlayPause = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'playPause'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Autoplay (space)',
+          title: 'Autoplay (space)',
+        },
+      });
+
+      btnFirst.onclick = () => {
+        stopAutoplay();
+        applyCurrent(0);
+        updateVariationUI();
+      };
+      btnPrev.onclick = () => {
+        stopAutoplay();
+        applyCurrent(Math.max(0, currentMoveIdx - 1));
+        updateVariationUI();
+      };
+      btnNext.onclick = () => {
+        stopAutoplay();
+        applyCurrent(Math.min(currentLine.moves.length, currentMoveIdx + 1));
+        updateVariationUI();
+      };
+      btnLast.onclick = () => {
+        stopAutoplay();
+        applyCurrent(currentLine.moves.length);
+        updateVariationUI();
+      };
+      btnPlayPause.onclick = () => {
+        toggleAutoplay();
+      };
+    }
 
     const onSearchPosition = options?.onSearchPosition;
     if (onSearchPosition) {
@@ -361,24 +397,39 @@ export function renderKif(
       btnLink.onclick = () => onCopyLink(formatMovePath(root, locateMove(root, latestMove)));
     }
 
-    const startMoveControls = toolbar.createDiv({ cls: 'start-move-control' });
-    startMoveControls.createSpan({ cls: 'start-move-label', text: 'Jump to move:' });
-    const startMoveInput = startMoveControls.createEl('input', {
-      cls: 'start-move-input',
-      attr: {
-        type: 'number',
-        min: '0',
-        step: '1',
-        placeholder: 'Move #',
-        inputmode: 'numeric',
-      },
-    });
-    const startMoveApply = startMoveControls.createEl('button', {
-      cls: 'start-move-apply',
-      text: 'Jump!',
-      attr: { type: 'button' },
-    });
-    const startMoveFeedback = startMoveControls.createSpan({ cls: 'start-move-feedback' });
+    if (hasMoves) {
+      startMoveControls = toolbar.createDiv({ cls: 'start-move-control' });
+      startMoveControls.createSpan({ cls: 'start-move-label', text: 'Jump to move:' });
+      startMoveInput = startMoveControls.createEl('input', {
+        cls: 'start-move-input',
+        attr: {
+          type: 'number',
+          min: '0',
+          step: '1',
+          placeholder: 'Move #',
+          inputmode: 'numeric',
+        },
+      });
+      const startMoveApply = startMoveControls.createEl('button', {
+        cls: 'start-move-apply',
+        text: 'Jump!',
+        attr: { type: 'button' },
+      });
+      startMoveFeedback = startMoveControls.createSpan({ cls: 'start-move-feedback' });
+
+      startMoveApply.onclick = (event) => {
+        event.preventDefault();
+        handleStartMoveApply();
+      };
+      startMoveInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          // So that the arrow keys step through the moves from here.
+          if (handleStartMoveApply()) container.focus({ preventScroll: true });
+        }
+      });
+    }
+    if (!toolbar.childElementCount) toolbar.remove();
 
 
     const AUTOPLAY_INTERVAL_MS = 1500;
@@ -386,6 +437,7 @@ export function renderKif(
     let autoPlayIntervalId: number | null = null;
 
     function updatePlayButton() {
+      if (!btnPlayPause) return;
       btnPlayPause.setText(getControlButtonText(controlButtonLabelMode, 'playPause', isPlaying));
       if (isPlaying) {
         btnPlayPause.setAttr('aria-label', 'Pause (Space)');
@@ -410,7 +462,7 @@ export function renderKif(
     }
 
     const startAutoplay = () => {
-      if (isPlaying) return;
+      if (isPlaying || !hasMoves) return;
       isPlaying = true;
       const id = window.setInterval(() => {
         if (currentMoveIdx >= currentLine.moves.length) {
@@ -477,13 +529,18 @@ export function renderKif(
 
     const meta = boardArea.createDiv({ cls: 'meta' });
 
-    const treeViewport = viewerRoot.createDiv({ cls: 'tree-viewport' });
-    const treeInner = treeViewport.createDiv({ cls: 'tree-inner' });
-    const treeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    treeSvg.setAttribute('class', 'variation-tree-svg');
-    treeSvg.style.userSelect = 'none';
-    treeViewport.style.userSelect = 'none';
-    treeInner.appendChild(treeSvg);
+    let treeViewport: HTMLDivElement | null = null;
+    let treeInner: HTMLDivElement | null = null;
+    let treeSvg: SVGSVGElement | null = null;
+    if (hasMoves) {
+      treeViewport = viewerRoot.createDiv({ cls: 'tree-viewport' });
+      treeInner = treeViewport.createDiv({ cls: 'tree-inner' });
+      treeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      treeSvg.setAttribute('class', 'variation-tree-svg');
+      treeSvg.style.userSelect = 'none';
+      treeViewport.style.userSelect = 'none';
+      treeInner.appendChild(treeSvg);
+    }
 
     const commentsContainer = viewerRoot.createDiv({ cls: 'comments-container' });
     const onSaveComment = options?.onSaveComment;
@@ -517,16 +574,18 @@ export function renderKif(
       }
     }
 
-    renderChild.registerDomEvent(treeSvg, 'click', (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const nodeEl = target?.closest('[data-node-id]');
-      if (!nodeEl || !activeTree) return;
-      const nodeId = nodeEl.getAttribute('data-node-id');
-      if (!nodeId) return;
-      const node = activeTree.nodes[nodeId];
-      if (!node) return;
-      jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
-    });
+    if (treeSvg) {
+      renderChild.registerDomEvent(treeSvg, 'click', (event: MouseEvent) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const nodeEl = target?.closest('[data-node-id]');
+        if (!nodeEl || !activeTree) return;
+        const nodeId = nodeEl.getAttribute('data-node-id');
+        if (!nodeId) return;
+        const node = activeTree.nodes[nodeId];
+        if (!node) return;
+        jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
+      });
+    }
 
     function updateMeta() {
       const info = [
@@ -610,27 +669,13 @@ export function renderKif(
     }
 
     function renderMoveTree() {
-      while (treeSvg.firstChild) {
-        treeSvg.removeChild(treeSvg.firstChild);
-      }
-
-      if (!hasAnyMoves(root)) {
-        const width = 260;
-        const height = 80;
-        treeSvg.setAttribute('width', String(width));
-        treeSvg.setAttribute('height', String(height));
-        treeInner.style.width = `${width}px`;
-        treeInner.style.height = `${height}px`;
-        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        text.setAttribute('x', String(width / 2));
-        text.setAttribute('y', String(height / 2));
-        text.setAttribute('class', 'tree-empty');
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('dominant-baseline', 'middle');
-        text.textContent = '棋譜はありません。';
-        treeSvg.appendChild(text);
+      if (!treeSvg || !treeInner || !treeViewport) {
         activeTree = null;
         return;
+      }
+
+      while (treeSvg.firstChild) {
+        treeSvg.removeChild(treeSvg.firstChild);
       }
 
       const tree = buildMoveTree(root);
@@ -823,70 +868,42 @@ export function renderKif(
     }
 
 
-    btnFirst.onclick = () => {
-      stopAutoplay();
-      applyCurrent(0);
-      updateVariationUI();
-    };
-    btnPrev.onclick = () => {
-      stopAutoplay();
-      applyCurrent(Math.max(0, currentMoveIdx - 1));
-      updateVariationUI();
-    };
-    btnNext.onclick = () => {
-      stopAutoplay();
-      applyCurrent(Math.min(currentLine.moves.length, currentMoveIdx + 1));
-      updateVariationUI();
-    };
-    btnLast.onclick = () => {
-      stopAutoplay();
-      applyCurrent(currentLine.moves.length);
-      updateVariationUI();
-    };
-    btnPlayPause.onclick = () => {
-      toggleAutoplay();
-    };
+    function setStartMoveError(message: string | null) {
+      if (!startMoveControls || !startMoveFeedback) return;
+      if (message) {
+        startMoveControls.addClass('has-error');
+        startMoveFeedback.setText(message);
+      } else {
+        startMoveControls.removeClass('has-error');
+        startMoveFeedback.setText('');
+      }
+    }
 
     /** Returns whether the viewer went to the move. */
     function handleStartMoveApply(): boolean {
+      if (!startMoveInput) return false;
       const raw = startMoveInput.value.trim();
       if (!raw) {
-        startMoveControls.removeClass('has-error');
-        startMoveFeedback.setText('');
+        setStartMoveError(null);
         return false;
       }
       const moveNumber = parseInt(raw, 10);
       if (Number.isNaN(moveNumber)) {
-        startMoveControls.addClass('has-error');
-        startMoveFeedback.setText('手数は数字で入力してください。');
+        setStartMoveError('手数は数字で入力してください。');
         return false;
       }
       const success = goToMoveNumber(moveNumber);
       if (!success) {
-        startMoveControls.addClass('has-error');
-        startMoveFeedback.setText('指定した手が見つかりません。');
+        setStartMoveError('指定した手が見つかりません。');
       } else {
-        startMoveControls.removeClass('has-error');
-        startMoveFeedback.setText('');
+        setStartMoveError(null);
         startMoveInput.value = moveNumber.toString();
       }
       return success;
     }
 
-    startMoveApply.onclick = (event) => {
-      event.preventDefault();
-      handleStartMoveApply();
-    };
-    startMoveInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        // So that the arrow keys step through the moves from here.
-        if (handleStartMoveApply()) container.focus({ preventScroll: true });
-      }
-    });
-
     renderChild.registerDomEvent(container, 'keydown', (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (!hasMoves || event.defaultPrevented) return;
       // Only fields of the viewer itself count. In live preview, the viewer is inside the editor of the note.
       if ((event.target as Element).closest('input, textarea, select')) return;
 
@@ -929,12 +946,13 @@ export function renderKif(
     updatePlayButton();
     applyCurrent(0);
     updateVariationUI();
-    if (requestedInitialMove !== undefined && !Number.isNaN(requestedInitialMove)) {
-      startMoveInput.value = requestedInitialMove.toString();
+    if (hasMoves && requestedInitialMove !== undefined && !Number.isNaN(requestedInitialMove)) {
+      if (startMoveInput) {
+        startMoveInput.value = requestedInitialMove.toString();
+      }
       const success = goToMoveNumber(requestedInitialMove);
       if (!success) {
-        startMoveControls.addClass('has-error');
-        startMoveFeedback.setText('指定した手が見つかりません。');
+        setStartMoveError('指定した手が見つかりません。');
       }
     }
 
