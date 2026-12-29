@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import test from 'node:test';
+import { test } from 'node:test';
 
 import { GameHit, PositionIndex, indexGame } from '../../src/search/position-index';
 import { QueryState } from '../../src/search/query-state';

@@ -1,0 +1,48 @@
+name: Release
+
+# A new tag, pushed or created by publishing a release, builds the plugin and puts the files in the release of that tag.
+# If there is no release yet, a draft is created.
+on:
+  push:
+    tags:
+      - "*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check that the tag matches the version in manifest.json
+        run: test "$GITHUB_REF_NAME" = "$(jq -r .version manifest.json)"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Attest the release files
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Put the files in the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null; then
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --draft
+          fi
+          gh release upload "$GITHUB_REF_NAME" main.js manifest.json styles.css --clobber

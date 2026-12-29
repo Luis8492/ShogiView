@@ -144,9 +144,9 @@ function calcBoardCellSize(boardWrapperWidth: number): number {
 let tallestViewport = { width: 0, height: 0 };
 
 /** On mobile, an on-screen keyboard lowers the viewport. The board must not shrink because of it. */
-function viewportHeightWithoutKeyboard(): number {
+function viewportHeightWithoutKeyboard(doc: Document): number {
   const { innerWidth: width, innerHeight: height } = window;
-  if (!document.body.classList.contains('is-mobile')) return height;
+  if (!doc.body.classList.contains('is-mobile')) return height;
   if (width !== tallestViewport.width || height > tallestViewport.height) tallestViewport = { width, height };
   return tallestViewport.height;
 }
@@ -498,7 +498,7 @@ export function renderKif(
         targetWidth = Math.floor(Math.max(MIN_REALISTIC_BOARD_WIDTH, Math.min(
           MAX_BOARD_WRAPPER_WIDTH,
           containerWidth - BOARD_WRAPPER_MIN_MARGIN * 2,
-          viewportHeightWithoutKeyboard() * REALISTIC_BOARD_WIDTH_PER_VIEWPORT_HEIGHT,
+          viewportHeightWithoutKeyboard(container.ownerDocument) * REALISTIC_BOARD_WIDTH_PER_VIEWPORT_HEIGHT,
         )));
       } else if (boardWidthMode === 'auto') {
         const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
@@ -535,11 +535,7 @@ export function renderKif(
     if (hasMoves) {
       treeViewport = viewerRoot.createDiv({ cls: 'tree-viewport' });
       treeInner = treeViewport.createDiv({ cls: 'tree-inner' });
-      treeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      treeSvg.setAttribute('class', 'variation-tree-svg');
-      treeSvg.style.userSelect = 'none';
-      treeViewport.style.userSelect = 'none';
-      treeInner.appendChild(treeSvg);
+      treeSvg = treeInner.createSvg('svg', { cls: 'variation-tree-svg' });
     }
 
     const commentsContainer = viewerRoot.createDiv({ cls: 'comments-container' });
@@ -576,8 +572,7 @@ export function renderKif(
 
     if (treeSvg) {
       renderChild.registerDomEvent(treeSvg, 'click', (event: MouseEvent) => {
-        const target = event.target instanceof Element ? event.target : null;
-        const nodeEl = target?.closest('[data-node-id]');
+        const nodeEl = (event.target as Element).closest('[data-node-id]');
         if (!nodeEl || !activeTree) return;
         const nodeId = nodeEl.getAttribute('data-node-id');
         if (!nodeId) return;
@@ -726,9 +721,8 @@ export function renderKif(
       treeInner.style.width = `${svgWidth}px`;
       treeInner.style.height = `${svgHeight}px`;
 
-      const edgeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      edgeGroup.setAttribute('class', 'tree-edges');
-      edgeGroup.setAttribute('transform', `translate(${PADDING}, ${PADDING})`);
+      const groupOffset = `translate(${PADDING}, ${PADDING})`;
+      const edgeGroup = treeSvg.createSvg('g', { cls: 'tree-edges', attr: { transform: groupOffset } });
 
       for (const node of Object.values(tree.nodes)) {
         if (!node.parentId) continue;
@@ -740,18 +734,13 @@ export function renderKif(
         const endX = childPos.x;
         const endY = childPos.y + NODE_HEIGHT / 2;
         const midX = startX + H_GAP / 2;
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute(
-          'd',
-          `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`,
-        );
-        path.setAttribute('class', 'tree-edge');
-        edgeGroup.appendChild(path);
+        edgeGroup.createSvg('path', {
+          cls: 'tree-edge',
+          attr: { d: `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}` },
+        });
       }
 
-      const nodeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      nodeGroup.setAttribute('class', 'tree-nodes');
-      nodeGroup.setAttribute('transform', `translate(${PADDING}, ${PADDING})`);
+      const nodeGroup = treeSvg.createSvg('g', { cls: 'tree-nodes', attr: { transform: groupOffset } });
 
       for (const node of Object.values(tree.nodes)) {
         const pos = positions[node.id];
@@ -769,40 +758,25 @@ export function renderKif(
           (node.jumpRef.moveIndex < 0 ||
             activeLimit === null ||
             node.jumpRef.moveIndex <= activeLimit);
-        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        group.setAttribute('class', 'tree-node');
+        const group = nodeGroup.createSvg('g', {
+          cls: 'tree-node',
+          attr: { 'data-node-id': node.id, transform: `translate(${pos.x}, ${pos.y})` },
+        });
         if (isDone) group.classList.add('is-done');
         if (isCurrent) group.classList.add('is-current');
         if (isActiveLine) group.classList.add('is-active-line');
-        group.setAttribute('data-node-id', node.id);
-        group.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
 
-        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        rect.setAttribute('class', 'tree-node-rect');
-        rect.setAttribute('width', String(NODE_WIDTH));
-        rect.setAttribute('height', String(NODE_HEIGHT));
-        rect.setAttribute('rx', '6');
-        rect.setAttribute('ry', '6');
-        group.appendChild(rect);
-
-        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        text.setAttribute('class', 'tree-node-text');
-        text.setAttribute('x', String(NODE_WIDTH / 2));
-        text.setAttribute('y', String(NODE_HEIGHT / 2));
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('dominant-baseline', 'middle');
+        group.createSvg('rect', { cls: 'tree-node-rect', attr: { width: NODE_WIDTH, height: NODE_HEIGHT, rx: 6, ry: 6 } });
+        const text = group.createSvg('text', {
+          cls: 'tree-node-text',
+          attr: { x: NODE_WIDTH / 2, y: NODE_HEIGHT / 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' },
+        });
         const label =
           node.ply === 0
             ? '開始局面'
             : `${node.ply}${sideOfMove(node.ply, source.initialTurn) === 'B' ? '▲' : '△'}${node.label}`;
         text.textContent = label;
-        group.appendChild(text);
-
-        nodeGroup.appendChild(group);
       }
-
-      treeSvg.appendChild(edgeGroup);
-      treeSvg.appendChild(nodeGroup);
 
       const currentNode = Object.values(tree.nodes).find((node) => {
         if (!latestMove) return node.ply === 0 && currentMoveIdx === 0;

@@ -19,7 +19,7 @@ export default class ShogiKifViewer extends Plugin {
   private readonly viewers = new ViewerRegistry();
 
   override async onload(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<ShogiViewSettings> | null);
     registerIcons(this);
     this.addSettingTab(new ShogiViewSettingTab(this.app, this));
     for (const format of SOURCE_FORMATS) {

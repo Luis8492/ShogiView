@@ -1,10 +1,10 @@
 👉 [Support the project](https://buymeacoffee.com/luis8492)
 
-# ShogiView
+# Shogi KIF Viewer
 
 ## Overview
 
-**ShogiView** is an Obsidian plugin that renders Shogi data directly inside Markdown notes. It supports **KIF game records** and board-position formats such as **SFEN**, **BOD**, and **CSA**. It provides an interactive board, move navigation, variation browsing, and comments, allowing you to review and study games without leaving Obsidian.
+**Shogi KIF Viewer** is an Obsidian plugin that renders Shogi data directly inside Markdown notes. It supports **KIF game records** and board-position formats such as **SFEN**, **BOD**, and **CSA**. It provides an interactive board, move navigation, variation browsing, and comments, allowing you to review and study games without leaving Obsidian.
 
 ---
 
@@ -212,7 +212,7 @@ The first search of a session reads the notes in the vault. After that, only cha
 
 ### Settings
 
-You can change viewer display settings from **Settings → Community plugins → ShogiView**:
+You can change viewer display settings from **Settings → Community plugins → Shogi KIF Viewer**:
 
 1. In **Board style**, choose one of:
    * **Simple** (`simple`, default): pieces are plain characters in the colors of your theme, with the pieces in hand on the left and right of the board.
@@ -268,7 +268,7 @@ When board width changes, cell size is scaled and piece text (including captured
 
 ### Requirements
 
-* Node.js 18 or later
+* Node.js 20.19 or later
 * npm
 
 ### Setup
@@ -297,6 +297,12 @@ Copy the generated artifacts into your Obsidian vault to test.
 npm test
 ```
 
+### Lint
+
+```bash
+npm run lint
+```
+
 ---
 
 ## UI Preview (Standalone)
@@ -307,7 +313,7 @@ To preview the UI without Obsidian:
 npm run ui:serve
 ```
 
-Open the printed URL (typically `http://localhost:4173/preview/index.html`).
+Open the printed URL (typically `http://localhost:4173/scripts/preview/index.html`).
 This preview uses a lightweight mock environment but renders the same UI as the plugin. Add `?board=realistic` to the URL to see the realistic board.
 
 ---
@@ -343,6 +349,6 @@ artifacts/ui-preview.png
 
 ## License
 
-MIT License. See `LICENSE` for details.
+BSD Zero Clause License (0BSD). See `LICENSE` for details.
 
 The characters on the realistic pieces are outlines of [Shippori Mincho B1](https://github.com/fontdasu/ShipporiMincho), licensed under the SIL Open Font License 1.1.
