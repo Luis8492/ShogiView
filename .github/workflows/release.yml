@@ -1,6 +1,7 @@
 name: Release
 
-# Pushing a tag builds the plugin and prepares a draft release for it.
+# A new tag, pushed or created by publishing a release, builds the plugin and puts the files in the release of that tag.
+# If there is no release yet, a draft is created.
 on:
   push:
     tags:
@@ -37,7 +38,11 @@ jobs:
             manifest.json
             styles.css
 
-      - name: Create a draft release
+      - name: Put the files in the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --draft main.js manifest.json styles.css
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null; then
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --draft
+          fi
+          gh release upload "$GITHUB_REF_NAME" main.js manifest.json styles.css --clobber
