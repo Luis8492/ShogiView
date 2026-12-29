@@ -103,7 +103,7 @@ npm run build
 - Bump `version` in `manifest.json` (SemVer) and update `versions.json` to map plugin version → minimum app version.
 - Release from a working branch, and merge it into the default branch only after the release has its files. Obsidian reads the version from `manifest.json` on the default branch and downloads the release with that number, so installing and updating fail while it is not there.
 - The tag must exactly match `manifest.json`'s `version`. Do not use a leading `v`. `.github/workflows/release.yml` runs on the new tag: it builds the plugin, attests `main.js`, `manifest.json` and `styles.css`, and puts them in the release. There are two ways to create the tag:
-  - Create a draft release without files whose target is the release commit, then publish it. GitHub creates the tag, and the workflow adds the files a minute or so later. Cloud sessions cannot push tags, so they use this.
+  - Publish a release without files on GitHub, with the working branch as its target. GitHub creates the tag, and the workflow then adds the files. Cloud sessions can neither push tags nor create releases, so they give the user a link with the fields filled in: `https://github.com/Luis8492/ShogiView/releases/new?tag=…&target=…&title=…&body=…`.
   - Push the tag. The workflow creates the draft with the files, and you publish it.
 - Keep the version in the release name, for example `1.2.1: Cleaner view for single positions`.
 - Do not attach files built elsewhere: the attestation covers only the files that the workflow built.
