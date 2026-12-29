@@ -847,18 +847,19 @@ export function renderKif(
       toggleAutoplay();
     };
 
-    function handleStartMoveApply() {
+    /** Returns whether the viewer went to the move. */
+    function handleStartMoveApply(): boolean {
       const raw = startMoveInput.value.trim();
       if (!raw) {
         startMoveControls.removeClass('has-error');
         startMoveFeedback.setText('');
-        return;
+        return false;
       }
       const moveNumber = parseInt(raw, 10);
       if (Number.isNaN(moveNumber)) {
         startMoveControls.addClass('has-error');
         startMoveFeedback.setText('手数は数字で入力してください。');
-        return;
+        return false;
       }
       const success = goToMoveNumber(moveNumber);
       if (!success) {
@@ -869,6 +870,7 @@ export function renderKif(
         startMoveFeedback.setText('');
         startMoveInput.value = moveNumber.toString();
       }
+      return success;
     }
 
     startMoveApply.onclick = (event) => {
@@ -878,7 +880,8 @@ export function renderKif(
     startMoveInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        handleStartMoveApply();
+        // So that the arrow keys step through the moves from here.
+        if (handleStartMoveApply()) container.focus({ preventScroll: true });
       }
     });
 
