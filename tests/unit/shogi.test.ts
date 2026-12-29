@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import test from 'node:test';
 
 import { parseSource } from '../../src/shogi/parse-source';
-import { walkPositions } from '../../src/shogi/replay';
+import { playLine, walkPositions } from '../../src/shogi/replay';
 import { parseSfen, toSfen } from '../../src/shogi/sfen';
 import type { SourceFormat } from '../../src/shogi/types';
 
@@ -33,6 +33,38 @@ test('replays captures, promotions, drops and 同', () => {
     'lnsgkg1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b Bb',
     'lnsgkg1nl/1r5s1/pppppp1pp/6p2/5B3/2P6/PP1PPPPPP/7R1/LNSGKGSNL w b',
   ]);
+});
+
+test('tells what the last move of a line did to the board', () => {
+  const source = parseSource([
+    '1 ７六歩(77)',
+    '2 ３四歩(33)',
+    '3 ２二角成(88)',
+    '4 同　銀(31)',
+    '5 ４五角打',
+    '変化：3手',
+    '3 ２六歩(27)',
+  ].join('\n'), 'kif');
+  const { root } = source;
+  const [first, second, third, fourth] = root.moves;
+  const lastMoveAfter = (count: number) => playLine(source, root, count).lastMove;
+
+  assert.strictEqual(lastMoveAfter(0), null);
+  assert.deepStrictEqual(lastMoveAfter(1), {
+    move: first, previous: null, to: { f: 7, r: 6 }, from: { f: 7, r: 7 }, kindBefore: '歩', captured: null,
+  });
+  const promotion = lastMoveAfter(3);
+  assert.strictEqual(promotion?.move, third);
+  assert.strictEqual(promotion?.previous, second);
+  assert.strictEqual(promotion?.kindBefore, '角');
+  assert.deepStrictEqual(promotion?.captured, { side: 'W', kind: '角' });
+  const drop = lastMoveAfter(5);
+  assert.strictEqual(drop?.previous, fourth);
+  assert.strictEqual(drop?.from, undefined);
+
+  // The first move of a variation follows a move of its parent line.
+  const [variation] = [...second.variations, ...third.variations];
+  assert.strictEqual(playLine(source, variation, 1).lastMove?.previous, second);
 });
 
 test('starts handicap games from the reduced board with gote to move', () => {

@@ -1,5 +1,7 @@
 import { cloneBoard, cloneHands, demoteKind, oppositeSide, promoteKind } from './board';
-import type { Move, MoveRef, ParsedMove, ParsedSource, Position, Side, VariationLine } from './types';
+import type {
+  Move, MoveRef, ParsedMove, ParsedSource, Piece, PieceKind, Position, Side, Square, VariationLine,
+} from './types';
 
 /** Side that plays the given move number, taking handicap games and custom start positions into account. */
 export function sideOfMove(moveNumber: number, initialTurn: Side): Side {
@@ -49,6 +51,40 @@ export function gatherMoves(line: VariationLine, count: number): ParsedMove[] {
   const own = line.moves.slice(0, Math.max(0, count));
   if (!line.parent) return own;
   return gatherMoves(line.parent.line, line.parent.anchorMoveCount).concat(own);
+}
+
+/** A move with what it did to the board. */
+export interface PlayedMove {
+  move: ParsedMove;
+  /** The move played before this one. */
+  previous: ParsedMove | null;
+  to: Square;
+  /** Missing for drops. */
+  from?: Square;
+  /** What the piece was before the move, which differs from the piece on the board after a promotion. */
+  kindBefore?: PieceKind;
+  captured: Piece | null;
+}
+
+/** Plays the line up to its first `count` moves. `lastMove` is null if no move was played. */
+export function playLine(
+  source: ParsedSource,
+  line: VariationLine,
+  count: number,
+): { position: Position; lastMove: PlayedMove | null } {
+  const position = startPosition(source);
+  let lastMove: PlayedMove | null = null;
+  let previous: ParsedMove | null = null;
+  for (const move of gatherMoves(line, count)) {
+    const { to } = move;
+    const from = move.drop ? undefined : move.from;
+    const kindBefore = from && position.board[from.r - 1]?.[from.f - 1]?.kind;
+    const captured = position.board[to.r - 1][to.f - 1];
+    if (!applyMove(position, move, source.initialTurn)) continue;
+    lastMove = { move, previous, to, from, kindBefore, captured };
+    previous = move;
+  }
+  return { position, lastMove };
 }
 
 /** Lists the root line and every variation, in an order that is stable for the same source text. */

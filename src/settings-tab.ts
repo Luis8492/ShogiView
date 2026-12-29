@@ -1,7 +1,7 @@
 import { App, PluginSettingTab, Setting, TextComponent } from 'obsidian';
 
 import type ShogiKifViewer from '../main';
-import type { BoardWidthMode, ControlButtonLabelMode } from './settings';
+import type { BoardStyle, BoardWidthMode, ControlButtonLabelMode } from './settings';
 
 const MIN_BOARD_WRAPPER_WIDTH = 360;
 const MAX_BOARD_WRAPPER_WIDTH = 1400;
@@ -17,6 +17,21 @@ export class ShogiViewSettingTab extends PluginSettingTab {
   override display(): void {
     const { containerEl } = this;
     containerEl.empty();
+
+    new Setting(containerEl)
+      .setName('Board style')
+      .setDesc('Choose plain characters or a wooden board with shogi pieces. Position search always uses plain characters')
+      .addDropdown((dropdown) => {
+        dropdown
+          .addOption('simple', 'Simple')
+          .addOption('realistic', 'Realistic')
+          .setValue(this.plugin.settings.boardStyle)
+          .onChange(async (value) => {
+            this.plugin.settings.boardStyle = value as BoardStyle;
+            this.plugin.updateBoardStyle();
+            await this.plugin.saveSettings();
+          });
+      });
 
     new Setting(containerEl)
       .setName('Control button labels')

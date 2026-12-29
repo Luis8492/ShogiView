@@ -1,4 +1,5 @@
 import type { KifViewerHandle } from '../kif-viewer';
+import type { BoardStyle } from '../settings';
 import type { MoveRef } from '../shogi/types';
 import type { LineRange } from './sources';
 
@@ -54,6 +55,10 @@ export class ViewerRegistry {
       if (this.pending.replaced) passFocus(this.pending.replaced.container, handle.container);
     }
     return () => this.viewers.delete(viewer);
+  }
+
+  setBoardStyle(style: BoardStyle): void {
+    for (const { handle } of this.viewers) handle.setBoardStyle(style);
   }
 
   show(target: RecordLocation, ref: MoveRef): void {

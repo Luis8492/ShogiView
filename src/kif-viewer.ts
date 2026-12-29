@@ -1,12 +1,15 @@
+import type { BoardView, PlayerInfo } from './board/board-view';
+import { RealisticBoard } from './board/realistic-board';
+import { SimpleBoard } from './board/simple-board';
 import { CommentPanel } from './comments/comment-panel';
 import { formatMovePath } from './links/move-link';
-import type { BoardWidthMode, ControlButtonLabelMode } from './settings';
-import { BOARD_SIZE, isPromotedKind } from './shogi/board';
-import { JP_NUM_FULL, JP_NUM_KANJI } from './shogi/notation';
+import type { BoardStyle, BoardWidthMode, ControlButtonLabelMode } from './settings';
+import { BOARD_SIZE } from './shogi/board';
+import { JP_NUM_FULL } from './shogi/notation';
 import { parseSource } from './shogi/parse-source';
-import { applyMove, clonePosition, enumerateLines, gatherMoves, locateMove, sideOfMove, startPosition } from './shogi/replay';
+import { clonePosition, enumerateLines, gatherMoves, locateMove, playLine, sideOfMove } from './shogi/replay';
 import type {
-  Move, MoveRef, ParsedMove, PieceKind, Position, Side, SourceFormat, Square, VariationLine,
+  Move, MoveRef, ParsedMove, Position, Side, SourceFormat, VariationLine,
 } from './shogi/types';
 
 // --- Types & helpers ---
@@ -23,6 +26,7 @@ export interface RenderChildLike {
 
 export interface RenderKifOptions {
   createRenderChild?: (container: HTMLElement) => RenderChildLike;
+  boardStyle?: BoardStyle;
   controlButtonLabelMode?: ControlButtonLabelMode;
   boardWidthMode?: BoardWidthMode;
   boardWrapperWidth?: number;
@@ -45,6 +49,7 @@ export interface KifViewerHandle {
   container: HTMLElement;
   goTo(ref: MoveRef): void;
   currentRef(): MoveRef;
+  setBoardStyle(style: BoardStyle): void;
 }
 
 export interface MoveJumpRef {
@@ -110,9 +115,16 @@ const BOARD_WRAPPER_MIN_MARGIN = 8;
 const BOARD_WRAPPER_COLUMN_GAP = 24;
 const BOARD_WITH_COORDINATES_EXTRA_WIDTH = 12;
 const HAND_COLUMN_WIDTH_RATIO = 1.8;
+const MIN_REALISTIC_BOARD_WIDTH = 280;
+/** Width that leaves room for the buttons when the realistic board, about 1.3 times as high as wide, is on screen. */
+const REALISTIC_BOARD_WIDTH_PER_VIEWPORT_HEIGHT = 0.63;
 
 function resolveBoardWidthMode(mode?: BoardWidthMode): BoardWidthMode {
   return mode === 'manual' ? 'manual' : 'auto';
+}
+
+function resolveBoardStyle(style?: BoardStyle): BoardStyle {
+  return style === 'realistic' ? 'realistic' : 'simple';
 }
 
 function resolveBoardWrapperWidth(width?: number): number {
@@ -129,11 +141,28 @@ function calcBoardCellSize(boardWrapperWidth: number): number {
   return Math.max(20, Math.floor(usableWidth / variableColumns));
 }
 
+let tallestViewport = { width: 0, height: 0 };
 
+/** On mobile, an on-screen keyboard lowers the viewport. The board must not shrink because of it. */
+function viewportHeightWithoutKeyboard(): number {
+  const { innerWidth: width, innerHeight: height } = window;
+  if (!document.body.classList.contains('is-mobile')) return height;
+  if (width !== tallestViewport.width || height > tallestViewport.height) tallestViewport = { width, height };
+  return tallestViewport.height;
+}
 
-const BOARD_FILE_LABELS = Array.from(JP_NUM_FULL).reverse();
-const BOARD_RANK_LABELS = Array.from(JP_NUM_KANJI);
-const HAND_PIECE_ORDER: PieceKind[] = ['飛','角','金','銀','桂','香','歩','玉','王'];
+function playerInfo(header: Record<string, string>, side: Side): PlayerInfo {
+  if (side === 'W') {
+    return {
+      name: header['後手'] ?? header['上手'],
+      time: header['後手持ち時間'] || header['後手持時間'],
+    };
+  }
+  return {
+    name: header['先手'] ?? header['下手'],
+    time: header['先手持ち時間'] || header['先手持時間'] || header['持ち時間'],
+  };
+}
 
 function numToFullWidth(n: number): string {
   if (n >= 1 && n <= 9) {
@@ -251,9 +280,7 @@ export function renderKif(
     const source = parseSource(src, options?.sourceFormat);
     const { header, root } = source;
 
-    let position = startPosition(source);
-    let lastFrom: Square | undefined;
-    let lastTo: Square | undefined;
+    let { position, lastMove } = playLine(source, root, 0);
     let latestMove: ParsedMove | undefined;
 
     let currentLine: VariationLine = root;
@@ -414,9 +441,14 @@ export function renderKif(
 
     const applyBoardWrapperWidth = () => {
       let targetWidth = manualBoardWrapperWidth;
-      if (boardWidthMode === 'auto') {
-        const containerRect = container.getBoundingClientRect();
-        const containerWidth = container.clientWidth || containerRect.width;
+      const containerWidth = container.clientWidth || container.getBoundingClientRect().width;
+      if (boardWidthMode === 'auto' && boardStyle === 'realistic') {
+        targetWidth = Math.floor(Math.max(MIN_REALISTIC_BOARD_WIDTH, Math.min(
+          MAX_BOARD_WRAPPER_WIDTH,
+          containerWidth - BOARD_WRAPPER_MIN_MARGIN * 2,
+          viewportHeightWithoutKeyboard() * REALISTIC_BOARD_WIDTH_PER_VIEWPORT_HEIGHT,
+        )));
+      } else if (boardWidthMode === 'auto') {
         const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
         const basisLength = Math.min(containerWidth, viewportHeight);
         targetWidth = Math.max(
@@ -430,13 +462,19 @@ export function renderKif(
       boardWrapper.style.setProperty('--shogi-board-wrapper-width', `${targetWidth}px`);
     };
 
-    applyBoardWrapperWidth();
+    const players: Record<Side, PlayerInfo> = { B: playerInfo(header, 'B'), W: playerInfo(header, 'W') };
+    let boardStyle: BoardStyle;
+    let boardView: BoardView;
+    const setBoardStyle = (style?: BoardStyle) => {
+      boardStyle = resolveBoardStyle(style);
+      boardWrapper.empty();
+      container.toggleClass('is-realistic', boardStyle === 'realistic');
+      boardView = boardStyle === 'realistic' ? new RealisticBoard(boardWrapper, players) : new SimpleBoard(boardWrapper, players);
+      applyBoardWrapperWidth();
+      boardView.show(position, lastMove, false);
+    };
+    setBoardStyle(options?.boardStyle);
 
-    const handOpponent = boardWrapper.createDiv({ cls: 'hands hands-opponent' });
-    const boardWithCoordinates = boardWrapper.createDiv({ cls: 'board-with-coordinates' });
-    const handPlayer = boardWrapper.createDiv({ cls: 'hands hands-player' });
-    const handDisplays: Record<Side, HTMLElement> = { W: handOpponent, B: handPlayer };
-    let boardHost: HTMLDivElement;
     const meta = boardArea.createDiv({ cls: 'meta' });
 
     const treeViewport = viewerRoot.createDiv({ cls: 'tree-viewport' });
@@ -489,130 +527,6 @@ export function renderKif(
       if (!node) return;
       jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
     });
-
-    function renderBoard() {
-      const sharedTime = header['持ち時間'];
-
-      const renderPlayerInfo = (container: HTMLElement, side: Side): boolean => {
-        const name = side === 'B' ? header['先手'] ?? header['下手'] : header['後手'] ?? header['上手'];
-        const timeKeys =
-          side === 'B'
-            ? ['先手持ち時間', '先手持時間']
-            : ['後手持ち時間', '後手持時間'];
-        let time: string | undefined;
-        for (const key of timeKeys) {
-          const value = header[key];
-          if (value) {
-            time = value;
-            break;
-          }
-        }
-        if (!time && side === 'B' && sharedTime) {
-          time = sharedTime;
-        }
-        if (name) {
-          container.createSpan({ cls: 'player-name', text: name });
-        }
-        if (time) {
-          container.createSpan({ cls: 'player-time', text: time });
-        }
-        return container.childElementCount > 0;
-      };
-
-      const addFileLabels = (container: HTMLElement) => {
-        for (const label of BOARD_FILE_LABELS) {
-          container.createSpan({ cls: 'board-coordinate board-coordinate-file', text: label });
-        }
-      };
-
-      const addRankLabels = (container: HTMLElement) => {
-        for (const label of BOARD_RANK_LABELS) {
-          container.createSpan({ cls: 'board-coordinate board-coordinate-rank', text: label });
-        }
-      };
-
-      boardWithCoordinates.empty();
-
-      const goteInfo = boardWithCoordinates.createDiv({ cls: 'player-info player-info-opponent' });
-      if (!renderPlayerInfo(goteInfo, 'W')) {
-        goteInfo.remove();
-      }
-
-      const filesTop = boardWithCoordinates.createDiv({ cls: 'board-files board-files-top' });
-      addFileLabels(filesTop);
-
-      const middle = boardWithCoordinates.createDiv({ cls: 'board-middle' });
-      const ranksLeft = middle.createDiv({ cls: 'board-ranks board-ranks-left' });
-      addRankLabels(ranksLeft);
-
-      boardHost = middle.createDiv({ cls: 'board' });
-
-      const ranksRight = middle.createDiv({ cls: 'board-ranks board-ranks-right' });
-      addRankLabels(ranksRight);
-
-      const filesBottom = boardWithCoordinates.createDiv({ cls: 'board-files board-files-bottom' });
-      addFileLabels(filesBottom);
-
-      const senteInfo = boardWithCoordinates.createDiv({ cls: 'player-info player-info-player' });
-      if (!renderPlayerInfo(senteInfo, 'B')) {
-        senteInfo.remove();
-      }
-
-      for (let r = 1; r <= 9; r++) {
-        for (let f = 9; f >= 1; f--) {
-          const cell = boardHost.createDiv({ cls: 'cell' });
-          const piece = position.board[r - 1][f - 1];
-          if (piece) {
-            const pieceEl = cell.createSpan({ cls: 'piece', text: piece.kind });
-            if (piece.side === 'W') {
-              pieceEl.addClass('piece-opponent');
-            } else {
-              pieceEl.addClass('piece-player');
-            }
-            if (isPromotedKind(piece.kind)) {
-              pieceEl.addClass('piece-promoted');
-            }
-          }
-          if (lastTo && lastTo.f === f && lastTo.r === r) cell.addClass('highlight-to');
-          if (lastFrom && lastFrom.f === f && lastFrom.r === r) cell.addClass('highlight-from');
-        }
-      }
-    }
-
-    function renderHands() {
-      const sides: Side[] = ['W', 'B'];
-      for (const side of sides) {
-        const div = handDisplays[side];
-        div.empty();
-        const pieces = position.hands[side];
-        if (!pieces.length) {
-          const empty = div.createSpan({ cls: 'hands-empty', text: 'なし' });
-          if (side === 'W') empty.addClass('hand-piece-opponent');
-          continue;
-        }
-        const counts = new Map<PieceKind, number>();
-        for (const k of pieces) {
-          counts.set(k, (counts.get(k) ?? 0) + 1);
-        }
-        for (const kind of HAND_PIECE_ORDER) {
-          const cnt = counts.get(kind);
-          if (!cnt) continue;
-          const span = div.createSpan({
-            cls: 'hand-piece',
-            text: cnt > 1 ? `${kind}${cnt}` : kind,
-          });
-          if (side === 'W') span.addClass('hand-piece-opponent');
-          counts.delete(kind);
-        }
-        for (const [kind, cnt] of counts) {
-          const span = div.createSpan({
-            cls: 'hand-piece',
-            text: cnt > 1 ? `${kind}${cnt}` : kind,
-          });
-          if (side === 'W') span.addClass('hand-piece-opponent');
-        }
-      }
-    }
 
     function updateMeta() {
       const info = [
@@ -893,18 +807,10 @@ export function renderKif(
       const clamped = Math.max(0, Math.min(idx, currentLine.moves.length));
       currentMoveIdx = clamped;
       lineState.set(currentLine, currentMoveIdx);
-      position = startPosition(source);
-      lastFrom = undefined;
-      lastTo = undefined;
-      latestMove = undefined;
-      for (const mv of gatherMoves(currentLine, currentMoveIdx)) {
-        if (!applyMove(position, mv, source.initialTurn)) continue;
-        lastFrom = mv.drop ? undefined : mv.from;
-        lastTo = mv.to;
-        latestMove = mv;
-      }
-      renderBoard();
-      renderHands();
+      const previousMove = latestMove;
+      ({ position, lastMove } = playLine(source, currentLine, currentMoveIdx));
+      latestMove = lastMove?.move;
+      boardView.show(position, lastMove, lastMove !== null && lastMove.previous === (previousMove ?? null));
       updateMeta();
       commentPanel.show(latestMove ?? root);
       if (isPlaying && currentMoveIdx >= currentLine.moves.length) {
@@ -1052,5 +958,6 @@ export function renderKif(
         if (line) jumpTo(line, moveIndex);
       },
       currentRef: () => ({ lineIndex: enumerateLines(root).indexOf(currentLine), moveIndex: currentMoveIdx - 1 }),
+      setBoardStyle,
     };
 }

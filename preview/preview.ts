@@ -139,6 +139,7 @@ try {
     open: (_game, run) => viewer.goTo(run),
   });
   const viewer = renderKif(sampleKif, root, {
+    boardStyle: new URLSearchParams(location.search).get('board') === 'realistic' ? 'realistic' : 'simple',
     onSearchPosition: (position) => panel.loadPosition(position),
     onSaveComment: async (ref, comment) => {
       console.log('Save comment', ref, comment);
