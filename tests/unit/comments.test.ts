@@ -139,7 +139,7 @@ test('gives the viewer that replaces another its position', () => {
       currentRef: () => state.ref,
       source: parseSource(''),
       setBoardStyle: () => {},
-      setEvalUnit: () => {},
+      setPreferences: () => {},
       updateEvaluations: () => {},
     };
     return { state, handle };

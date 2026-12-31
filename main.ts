@@ -64,10 +64,10 @@ export default class ShogiKifViewer extends Plugin {
       boardWidthMode: this.settings.boardWidthMode,
       boardWrapperWidth: this.settings.boardWrapperWidth,
       onSearchPosition: (position) => void this.openSearch(position),
-      evalUnit: this.settings.evalUnit,
-      onEvalUnitChange: (evalUnit) => {
-        this.settings.evalUnit = evalUnit;
-        this.viewers.setEvalUnit(evalUnit);
+      preferences: this.settings,
+      onPreferencesChange: (change) => {
+        Object.assign(this.settings, change);
+        this.viewers.setPreferences(change);
         void this.saveSettings();
       },
       analyses: this.analyses,

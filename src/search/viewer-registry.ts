@@ -1,6 +1,5 @@
-import type { EvalUnit } from '../evaluation/evaluation';
 import type { KifViewerHandle } from '../kif-viewer';
-import type { BoardStyle } from '../settings';
+import type { BoardStyle, ViewPreferences } from '../settings';
 import type { MoveRef } from '../shogi/types';
 import type { LineRange } from './sources';
 
@@ -63,8 +62,8 @@ export class ViewerRegistry {
     for (const { handle } of this.viewers) handle.setBoardStyle(style);
   }
 
-  setEvalUnit(unit: EvalUnit): void {
-    for (const { handle } of this.viewers) handle.setEvalUnit(unit);
+  setPreferences(change: Partial<ViewPreferences>): void {
+    for (const { handle } of this.viewers) handle.setPreferences(change);
   }
 
   show(target: RecordLocation, ref: MoveRef): void {

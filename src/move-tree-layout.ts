@@ -1,4 +1,4 @@
-import type { MoveTree } from './kif-viewer';
+import type { MoveTree } from './variation-tree';
 
 export interface MoveTreeLayoutOptions {
   nodeWidth: number;

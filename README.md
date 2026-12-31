@@ -46,13 +46,14 @@
 
 ### Variation Tree
 
-* SVG-based variation tree displayed below the board
+* SVG-based variation tree displayed below the board, with the move numbers above it
+* Filled boxes are moves of sente, outlined boxes are moves of gote. The line on display is in the accent color of your theme
 * Click nodes to jump to corresponding moves
 * Scroll with mouse wheel
 
   * Vertical: wheel
   * Horizontal: Shift + wheel
-* All variations are expanded by default (no folding)
+* All variations are expanded (no folding of single variations)
 
 ---
 
@@ -161,6 +162,8 @@ P-00FU
 * **Evaluation**: below the board, if the record has evaluations
 * **Variation tree**: below the board and the evaluation
 * **Comments panel**: below the variation tree
+
+Select the arrow next to the evaluation to hide the graph, or the one next to **Variations** to hide the variation tree. This applies to all records, and the plugin remembers it.
 
 Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 

@@ -1,5 +1,6 @@
 import type { Commented, ParsedMove, ParsedSource, Side, VariationLine } from '../shogi/types';
 import { gatherMoves } from '../shogi/replay';
+import { createFoldButton } from '../fold-button';
 import type { AnalysisProgress } from './analysis';
 import { formatScore, winRate } from './evaluation';
 import type { EvalUnit, Evaluation, Judgement } from './evaluation';
@@ -15,7 +16,8 @@ const SIDE_LABELS: [Side, string][] = [['B', '☗ Sente'], ['W', '☖ Gote']];
 
 export interface EvaluationPanelOptions {
   unit: EvalUnit;
-  onUnitChange?: (unit: EvalUnit) => void;
+  isGraphOpen: boolean;
+  onChange?: (change: { evalUnit?: EvalUnit; showGraph?: boolean }) => void;
   /** Whether new evaluations can be added to the text. */
   canSave: boolean;
   goTo: (line: VariationLine, moveIndex: number) => void;
@@ -43,15 +45,24 @@ export class EvaluationPanel {
   private results: Evaluations = new Map();
   private progress: AnalysisProgress | null = null;
   private unit: EvalUnit;
+  private isGraphOpen: boolean;
+  private readonly toggle: HTMLElement | null = null;
 
   constructor(container: HTMLElement, private readonly source: ParsedSource, private readonly options: EvaluationPanelOptions) {
     this.unit = options.unit;
+    this.isGraphOpen = options.isGraphOpen;
     this.positions = listPositions(source);
     this.byTarget = new Map(this.positions.map((position) => [position.target, position] as const));
     this.current = this.positions[0];
     this.el = container.createDiv({ cls: 'evaluation-panel' });
     const header = this.el.createDiv({ cls: 'evaluation-header' });
-    this.currentEl = header.createSpan({ cls: 'evaluation-current' });
+    if (this.positions.length > 1) {
+      this.toggle = createFoldButton(header, 'graph', () => {
+        this.setGraphOpen(!this.isGraphOpen);
+        options.onChange?.({ showGraph: this.isGraphOpen });
+      });
+    }
+    this.currentEl = (this.toggle ?? header).createSpan({ cls: 'evaluation-current' });
     this.statusEl = header.createSpan({ cls: 'evaluation-status', attr: { role: 'status' } });
     if (this.positions.length < 2) return;
 
@@ -60,7 +71,7 @@ export class EvaluationPanel {
       const button = units.createEl('button', { text, attr: { type: 'button' } });
       button.addEventListener('click', () => {
         this.setUnit(unit);
-        options.onUnitChange?.(unit);
+        options.onChange?.({ evalUnit: unit });
       });
       this.unitButtons.set(unit, button);
     }
@@ -87,6 +98,12 @@ export class EvaluationPanel {
     this.render();
   }
 
+  /** The evaluation of the current position stays visible without the graph. */
+  setGraphOpen(isOpen: boolean): void {
+    this.isGraphOpen = isOpen;
+    this.render();
+  }
+
   /** Shows what the engine found out in addition to the text, and how far the analysis is if one is running. */
   update(results: Evaluations, progress: AnalysisProgress | null): void {
     this.results = results;
@@ -109,6 +126,9 @@ export class EvaluationPanel {
       progress && (this.positions.length < 2 ? 'Analyzing…' : `Analyzing… ${progress.done}/${progress.total}`),
       this.positions.some((position) => isUnsaved(position, results)) && (this.options.canSave ? 'Not saved to the note' : 'Kept until Obsidian closes'),
     ].filter(Boolean).join(' · '));
+    this.toggle?.setAttr('aria-expanded', String(this.isGraphOpen));
+    this.el.toggleClass('is-folded', !this.isGraphOpen);
+    if (!this.isGraphOpen) return;
     this.unitButtons.forEach((button, unit) => button.setAttr('aria-pressed', String(unit === this.unit)));
     this.graph?.show({ positions: this.positions, path: this.path, current: this.current, results, unit: this.unit });
     this.renderSummary();

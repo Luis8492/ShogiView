@@ -12,15 +12,20 @@ export const ANALYSIS_LEVELS: Record<AnalysisLevel, { label: string; nodes: numb
   deep: { label: 'Deep', nodes: 4_000_000 },
 };
 
-export interface ShogiViewSettings {
+/** What the viewers show below the board. The user changes it there. */
+export interface ViewPreferences {
+  evalUnit: EvalUnit;
+  showGraph: boolean;
+  showVariationTree: boolean;
+}
+
+export interface ShogiViewSettings extends ViewPreferences {
   boardStyle: BoardStyle;
   controlButtonLabelMode: ControlButtonLabelMode;
   boardWidthMode: BoardWidthMode;
   boardWrapperWidth: number;
   /** Chosen in the evaluation menu of a viewer. */
   analysisLevel: AnalysisLevel;
-  /** Chosen above the graph of a viewer. */
-  evalUnit: EvalUnit;
 }
 
 export const DEFAULT_SETTINGS: ShogiViewSettings = {
@@ -30,4 +35,6 @@ export const DEFAULT_SETTINGS: ShogiViewSettings = {
   boardWrapperWidth: 560,
   analysisLevel: 'standard',
   evalUnit: 'rate',
+  showGraph: true,
+  showVariationTree: true,
 };

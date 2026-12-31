@@ -23,23 +23,14 @@
 .shogi-kif .tree-viewport {
     scrollbar-width: auto;
     scrollbar-color: var(--text-muted) transparent;
-    width: 100%;
-    height: 100%;
-    
-    overflow: auto; 
-    
-    position: relative;
-    display: block;
-    
-    max-height: 300px; 
-    
-    /* レイアウト維持のための設定 */
-    flex: 0 0 auto; 
-    border-top: 1px solid var(--background-modifier-border);
+    overflow: auto;
+    max-height: 300px;
     background-color: var(--background-primary-alt);
-    margin-top: 8px;
     user-select: none;
     -webkit-user-select: none;
+}
+.shogi-kif .tree-viewport.is-folded {
+    display: none;
 }
 
 .shogi-kif::-webkit-scrollbar,
@@ -252,12 +243,6 @@ max-height: 320px;
 .shogi-kif .move-list-empty {
 padding: 8px;
 color: var(--text-muted);
-}
-.shogi-kif .variation-tree {
-display: flex;
-flex-direction: column;
-gap: 6px;
-padding: 2px 0;
 }
 .shogi-kif .variation-node {
 --variation-indent-size: 18px;
@@ -678,6 +663,34 @@ align-self: stretch;
   gap: 4px 12px;
   font-variant-numeric: tabular-nums;
 }
+.shogi-kif .evaluation-panel.is-folded :is(.evaluation-units, .evaluation-graph, .evaluation-summary) {
+  display: none;
+}
+.shogi-kif .fold-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.shogi-kif .fold-arrow {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shogi-kif .fold-button[aria-expanded="true"] .fold-arrow {
+  transform: rotate(90deg);
+}
 .shogi-kif .evaluation-current {
   font-weight: 600;
 }
@@ -860,63 +873,78 @@ align-self: stretch;
   margin-top: 4px;
 }
 
-.shogi-kif .tree-inner {
-    display: block;
-    position: relative;
+.shogi-kif .variation-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-
+/* 手数。縦にスクロールしても上に残る */
+.shogi-kif .tree-numbers {
+  display: block;
+  max-width: none;
+  position: sticky;
+  top: 0;
+  background-color: var(--background-primary-alt);
+}
+.shogi-kif .tree-numbers text {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--text-muted);
+}
+.shogi-kif .tree-numbers text.is-current {
+  font-weight: 700;
+  fill: var(--text-normal);
+}
 .shogi-kif .variation-tree-svg {
-    display: block;
-    max-width: none;
+  display: block;
+  max-width: none;
 }
 
-/* ボックス自体の色 */
+/* 先手は塗りつぶし、後手は白抜き。盤に出ている手順はアクセントカラー、ほかの手順は灰色 */
+.shogi-kif .variation-tree-svg {
+  --tree-node-color: var(--text-muted);
+  --tree-node-on-color: var(--background-primary);
+}
+.shogi-kif .variation-tree-svg .is-active-line {
+  --tree-node-color: var(--interactive-accent);
+  --tree-node-on-color: var(--text-on-accent);
+}
+.shogi-kif .tree-node {
+  cursor: pointer;
+}
 .shogi-kif .tree-node-rect {
-    /* Obsidianの標準的な「入力欄」や「ボタン」の背景色を使う */
-    fill: var(--background-secondary-alt); 
-    stroke: var(--background-modifier-border);
-    stroke-width: 1px;
+  fill: var(--background-primary);
+  stroke: var(--tree-node-color);
 }
-
-/* 文字の色 */
+.shogi-kif .tree-node.is-sente .tree-node-rect {
+  fill: var(--tree-node-color);
+}
 .shogi-kif .tree-node-text {
-    /* Obsidianの標準テキスト色を強制する */
-    fill: var(--text-normal);
-    font-family: inherit;
-    font-size: 14px;
-    pointer-events: none; /* 文字がマウス反応を邪魔しないように */
+  fill: var(--text-normal);
+  font-family: inherit;
+  font-size: 12px;
+  pointer-events: none; /* 文字がマウス反応を邪魔しないように */
 }
-
-/* アクティブな（選択されている）ノードの色を強調する */
-.shogi-kif .tree-node.is-active-line .tree-node-rect {
-    fill: var(--interactive-accent);
-    stroke: var(--interactive-accent);
+.shogi-kif .tree-node.is-sente .tree-node-text {
+  fill: var(--tree-node-on-color);
 }
-
-.shogi-kif .tree-node.is-active-line .tree-node-text {
-    /* アクセントカラーの上では文字を白抜きにする（Obsidianのルールに合わせる） */
-    fill: var(--text-on-accent);
-}
-
-/* ツリーの枝（線）の色 */
 .shogi-kif .tree-edge {
-    stroke: var(--background-modifier-border);
-    stroke-width: 2px;
-    fill: none;
+  fill: none;
+  stroke: var(--background-modifier-border);
+  stroke-width: 2;
+}
+.shogi-kif .tree-edge.is-active-line {
+  stroke: var(--tree-node-color);
 }
 
-/* 現在の手（一点のみ）を強調 */
+/* 現在の手 */
 .shogi-kif .tree-node.is-current .tree-node-rect {
-    stroke: var(--interactive-accent-highlight); /* 明るい色 */
-    stroke-width: 3px; /* 枠線を太くする */
-    filter: drop-shadow(0 0 4px var(--interactive-accent)); /* 光らせる */
+  stroke: var(--text-normal);
+  stroke-width: 3;
 }
-
-/* 文字も見やすく */
 .shogi-kif .tree-node.is-current .tree-node-text {
-    font-weight: bold;
-    fill: var(--text-on-accent);
+  font-weight: 700;
 }
 
 /* Standalone KIF files */
