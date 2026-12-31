@@ -1,5 +1,5 @@
 import { BOARD_SIZE, demoteKind, emptyBoard, emptyHands, isPromotedKind, promoteKind } from './board';
-import type { Board, Hands, PieceKind, Position, Side } from './types';
+import type { Board, Hands, Move, PieceKind, Position, Side, Square } from './types';
 
 const SFEN_PIECE_KIND: Record<string, PieceKind> = {
   p: '歩', l: '香', n: '桂', s: '銀', g: '金', b: '角', r: '飛', k: '玉',
@@ -99,4 +99,26 @@ export function toSfen({ board, hands, turn }: Position): string {
     }
   }
   return `${rows.join('/')} ${turn === 'B' ? 'b' : 'w'} ${handText || '-'}`;
+}
+
+/** Formats a move the way USI engines read it, such as `7g7f`, `8h2b+` or `P*5e`. */
+export function toUsiMove({ to, from, kind, promoted, drop }: Move): string {
+  const square = ({ f, r }: { f: number; r: number }) => `${f}${'abcdefghi'[r - 1]}`;
+  if (drop || !from) return `${KIND_TO_SFEN.get(demoteKind(kind ?? '歩'))?.toUpperCase() ?? ''}*${square(to)}`;
+  return `${square(from)}${square(to)}${promoted ? '+' : ''}`;
+}
+
+/** Reads a move in USI notation. The position is the one before the move. Returns null for anything else, such as `resign`. */
+export function parseUsiMove(
+  usi: string,
+  { board }: Position,
+): { to: Square; from?: Square; kind: PieceKind; promoted: boolean; drop: boolean } | null {
+  const match = usi.match(/^(?:([1-9])([a-i])|([PLNSGBR])\*)([1-9])([a-i])(\+?)$/);
+  if (!match) return null;
+  const [, fromFile, fromRank, letter, toFile, toRank, promotion] = match;
+  const square = (file: string, rank: string) => ({ f: Number(file), r: 'abcdefghi'.indexOf(rank) + 1 });
+  const from = fromFile ? square(fromFile, fromRank) : undefined;
+  const kind = from ? board[from.r - 1][from.f - 1]?.kind : SFEN_PIECE_KIND[letter.toLowerCase()];
+  if (!kind) return null;
+  return { to: square(toFile, toRank), from, kind, promoted: promotion === '+', drop: !from };
 }

@@ -1,3 +1,4 @@
+import { isEvaluationLine, readEvaluation } from '../evaluation/evaluation-comment';
 import { emptyHands, handicapBoard, initialBoard } from './board';
 import { parseBodDiagram } from './bod';
 import { parseCsaPosition } from './csa';
@@ -9,8 +10,24 @@ function turnLabel(turn: Side): string {
   return turn === 'B' ? '先手番' : '後手番';
 }
 
-function positionOnly(header: Record<string, string>, position: Position): ParsedSource {
+/** What a comment line starts with. CSA has its own mark for comments. */
+export function commentMarker(format: SourceFormat): string {
+  return format === 'csa' ? '\'*' : '*';
+}
+
+/** Reads a record that is a single position. Of the comments, only evaluations are used. */
+function positionOnly(text: string, format: SourceFormat, header: Record<string, string>, position: Position): ParsedSource {
   const root = createRootLine();
+  const marker = commentMarker(format);
+  const evaluations: string[] = [];
+  text.split(/\r?\n/).forEach((raw, sourceLine) => {
+    const line = raw.trim();
+    const comment = line.startsWith(marker) ? line.slice(marker.length).trim() : '';
+    if (!isEvaluationLine(comment)) return;
+    evaluations.push(comment);
+    root.evaluationLines.push(sourceLine);
+  });
+  root.evaluation = readEvaluation(evaluations);
   return {
     header,
     root,
@@ -46,19 +63,19 @@ export function parseSource(text: string, format: SourceFormat = 'kif'): ParsedS
   switch (format) {
     case 'sfen': {
       const position = parseSfen(text);
-      return positionOnly({ 形式: 'SFEN', 手番: turnLabel(position.turn) }, position);
+      return positionOnly(text, format, { 形式: 'SFEN', 手番: turnLabel(position.turn) }, position);
     }
     case 'bod': {
       const { board, hands, turn } = parseBodDiagram(text);
       const header: Record<string, string> = { 形式: 'BOD' };
       if (turn) header['手番'] = turnLabel(turn);
-      return positionOnly(header, { board, hands, turn: turn ?? 'B' });
+      return positionOnly(text, format, header, { board, hands, turn: turn ?? 'B' });
     }
     case 'csa': {
       const { board, hands, turn } = parseCsaPosition(text);
       const header: Record<string, string> = { 形式: 'CSA' };
       if (turn) header['手番'] = turnLabel(turn);
-      return positionOnly(header, { board, hands, turn: turn ?? 'B' });
+      return positionOnly(text, format, header, { board, hands, turn: turn ?? 'B' });
     }
     default:
       return parseKifSource(text);

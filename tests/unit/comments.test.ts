@@ -8,6 +8,7 @@ import { formatMovePath, parseMoveLink, resolveMoveLink } from '../../src/links/
 import { extractShogiBlocks, findBlock, sourceKey } from '../../src/search/sources';
 import { ViewerRegistry } from '../../src/search/viewer-registry';
 import { parseKif } from '../../src/shogi/kif';
+import { parseSource } from '../../src/shogi/parse-source';
 import { enumerateLines } from '../../src/shogi/replay';
 import type { MoveRef } from '../../src/shogi/types';
 
@@ -136,7 +137,10 @@ test('gives the viewer that replaces another its position', () => {
       container: { ownerDocument: {} } as HTMLElement,
       goTo: (next) => { state.ref = next; },
       currentRef: () => state.ref,
+      source: parseSource(''),
       setBoardStyle: () => {},
+      setEvalUnit: () => {},
+      updateEvaluations: () => {},
     };
     return { state, handle };
   };

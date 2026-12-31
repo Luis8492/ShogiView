@@ -1,3 +1,5 @@
+import type { Evaluation } from '../evaluation/evaluation';
+
 export type Side = 'B' | 'W'; // B=先手(下手), W=後手(上手)
 
 export type PieceKind = '歩'|'香'|'桂'|'銀'|'金'|'角'|'飛'|'玉'|'王'|'と'|'成香'|'成桂'|'成銀'|'馬'|'龍';
@@ -25,11 +27,15 @@ export interface Move {
   rawTo?: string;        // 元の移動先表示 (例: "同")
 }
 
-/** Something in a record that can have a comment (lines starting with `*`). */
+/** A position in a record, with what comment lines (starting with `*`) say about it. */
 export interface Commented {
+  /** The comment without the lines that hold evaluations. */
   comment?: string;
   /** Lines of the source text that hold the comment, 0-based. */
   commentLines: number[];
+  evaluation?: Evaluation;
+  /** Lines of the source text that hold evaluations, 0-based. */
+  evaluationLines: number[];
 }
 
 /** The comment of the root line describes the starting position. Variations have none: it belongs to their first move. */

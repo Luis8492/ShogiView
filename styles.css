@@ -655,6 +655,169 @@ white-space: pre-wrap;
 align-self: stretch;
 }
 
+.shogi-kif .evaluation-panel {
+  --evaluation-line: var(--color-blue, #086ddd);
+  /* The purple of the theme is too close to its blue. */
+  --evaluation-fork: #a0408f;
+  --evaluation-mistake: var(--color-orange, #ec7500);
+  --evaluation-blunder: var(--color-red, #e93147);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-dark .shogi-kif .evaluation-panel {
+  --evaluation-fork: #dfa6d8;
+}
+.shogi-kif .evaluation-panel.is-empty {
+  display: none;
+}
+.shogi-kif .evaluation-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shogi-kif .evaluation-current {
+  font-weight: 600;
+}
+.shogi-kif .evaluation-status {
+  font-size: 0.9em;
+  color: var(--text-muted);
+}
+.shogi-kif .evaluation-units {
+  display: flex;
+  margin-left: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.shogi-kif .evaluation-units button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 0.85em;
+}
+.shogi-kif .evaluation-units button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent, #fff);
+}
+.shogi-kif .evaluation-graph {
+  position: relative;
+  min-height: 170px;
+}
+.shogi-kif .evaluation-graph svg {
+  display: block;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.shogi-kif .graph-grid {
+  stroke: var(--background-modifier-border);
+}
+.shogi-kif .graph-axis {
+  stroke: var(--text-faint);
+}
+.shogi-kif .graph-tick {
+  font-size: 11px;
+  fill: var(--text-muted);
+}
+.shogi-kif .graph-main,
+.shogi-kif .graph-branch {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.shogi-kif .graph-main {
+  stroke: var(--evaluation-line);
+  stroke-width: 2;
+}
+.shogi-kif .graph-branch {
+  stroke: var(--text-muted);
+  stroke-opacity: 0.55;
+  stroke-width: 1.5;
+}
+.shogi-kif .graph-current-line {
+  stroke: var(--evaluation-line);
+  stroke-width: 1.5;
+}
+.shogi-kif .graph-dot {
+  stroke: var(--background-primary);
+  stroke-width: 2;
+}
+.shogi-kif .graph-dot.is-fork {
+  fill: var(--evaluation-fork);
+}
+.shogi-kif .graph-dot.is-mistake {
+  fill: var(--evaluation-mistake);
+}
+.shogi-kif .graph-dot.is-blunder {
+  fill: var(--evaluation-blunder);
+}
+.shogi-kif .graph-current-dot {
+  fill: var(--background-primary);
+  stroke: var(--evaluation-line);
+  stroke-width: 2.5;
+}
+.shogi-kif .graph-crosshair {
+  stroke: var(--text-muted);
+  visibility: hidden;
+}
+.shogi-kif .graph-tooltip {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.shogi-kif .evaluation-graph.is-hovered .graph-crosshair,
+.shogi-kif .evaluation-graph.is-hovered .graph-tooltip {
+  visibility: visible;
+}
+.shogi-kif .evaluation-summary {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.shogi-kif .evaluation-summary th,
+.shogi-kif .evaluation-summary td {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 0.85em;
+  text-align: right;
+}
+.shogi-kif .evaluation-summary th {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.shogi-kif .evaluation-summary tbody th {
+  text-align: left;
+  white-space: nowrap;
+}
+.shogi-kif .evaluation-summary .is-mistake::before,
+.shogi-kif .evaluation-summary .is-blunder::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--evaluation-mistake);
+}
+.shogi-kif .evaluation-summary .is-blunder::before {
+  background: var(--evaluation-blunder);
+}
 .shogi-kif .comments-container {
   margin-top: 8px;
 }

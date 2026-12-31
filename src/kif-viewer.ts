@@ -2,6 +2,10 @@ import type { BoardView, PlayerInfo } from './board/board-view';
 import { RealisticBoard } from './board/realistic-board';
 import { SimpleBoard } from './board/simple-board';
 import { CommentPanel } from './comments/comment-panel';
+import type { AnalysisProgress } from './evaluation/analysis';
+import type { EvalUnit } from './evaluation/evaluation';
+import { EvaluationPanel } from './evaluation/evaluation-panel';
+import type { Evaluations } from './evaluation/record-positions';
 import { formatMovePath } from './links/move-link';
 import type { BoardStyle, BoardWidthMode, ControlButtonLabelMode } from './settings';
 import { BOARD_SIZE } from './shogi/board';
@@ -9,7 +13,7 @@ import { JP_NUM_FULL } from './shogi/notation';
 import { parseSource } from './shogi/parse-source';
 import { clonePosition, enumerateLines, gatherMoves, locateMove, playLine, sideOfMove } from './shogi/replay';
 import type {
-  Move, MoveRef, ParsedMove, Position, Side, SourceFormat, VariationLine,
+  Move, MoveRef, ParsedMove, ParsedSource, Position, Side, SourceFormat, VariationLine,
 } from './shogi/types';
 
 // --- Types & helpers ---
@@ -37,6 +41,13 @@ export interface RenderKifOptions {
   onSaveComment?: (ref: MoveRef, comment: string) => Promise<boolean>;
   /** Adds a button that passes the displayed move, written as in links, to this callback. */
   onCopyLink?: (movePath: string) => void;
+  /** Adds a button that calls this to open a menu for evaluations. */
+  onEvaluationMenu?: (event: MouseEvent) => void;
+  /** Whether new evaluations can be added to the text. */
+  canSaveEvaluations?: boolean;
+  /** What the graph of the evaluations shows at first. */
+  evalUnit?: EvalUnit;
+  onEvalUnitChange?: (unit: EvalUnit) => void;
   /** Turns [[wikilinks]] in comments into links. */
   onOpenLink?: (linktext: string, event: MouseEvent) => void;
   isLinkResolved?: (linktext: string) => boolean;
@@ -47,9 +58,13 @@ export interface RenderKifOptions {
 /** Lets code outside the viewer move it to another position. */
 export interface KifViewerHandle {
   container: HTMLElement;
+  source: ParsedSource;
   goTo(ref: MoveRef): void;
   currentRef(): MoveRef;
   setBoardStyle(style: BoardStyle): void;
+  setEvalUnit(unit: EvalUnit): void;
+  /** Shows results of the engine in addition to the evaluations in the text. */
+  updateEvaluations(results: Evaluations, progress: AnalysisProgress | null): void;
 }
 
 export interface MoveJumpRef {
@@ -72,7 +87,7 @@ export interface MoveTree {
   nodes: Record<string, MoveNode>;
 }
 
-type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search' | 'link';
+type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search' | 'link' | 'evaluation';
 
 function resolveControlButtonLabelMode(mode?: ControlButtonLabelMode): ControlButtonLabelMode {
   return mode === 'icon-only' ? 'icon-only' : 'text-with-icon';
@@ -92,6 +107,7 @@ function getControlButtonText(
       case 'last': return '⏭';
       case 'search': return '🔍';
       case 'link': return '🔗';
+      case 'evaluation': return '📈';
       default: return '';
     }
   }
@@ -104,6 +120,7 @@ function getControlButtonText(
     case 'last': return 'Last ⏭';
     case 'search': return 'Search position 🔍';
     case 'link': return 'Copy link 🔗';
+    case 'evaluation': return 'Evaluation 📈';
     default: return '';
   }
 }
@@ -397,6 +414,20 @@ export function renderKif(
       btnLink.onclick = () => onCopyLink(formatMovePath(root, locateMove(root, latestMove)));
     }
 
+    const onEvaluationMenu = options?.onEvaluationMenu;
+    if (onEvaluationMenu) {
+      const btnEvaluation = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'evaluation'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Evaluation menu',
+          'aria-haspopup': 'menu',
+          title: 'Analyze this record, and save or clear evaluations',
+        },
+      });
+      btnEvaluation.onclick = onEvaluationMenu;
+    }
+
     if (hasMoves) {
       startMoveControls = toolbar.createDiv({ cls: 'start-move-control' });
       startMoveControls.createSpan({ cls: 'start-move-label', text: 'Jump to move:' });
@@ -529,6 +560,15 @@ export function renderKif(
 
     const meta = boardArea.createDiv({ cls: 'meta' });
 
+    const evaluationPanel = new EvaluationPanel(viewerRoot, source, {
+      unit: options?.evalUnit ?? 'rate',
+      onUnitChange: options?.onEvalUnitChange,
+      canSave: options?.canSaveEvaluations ?? false,
+      goTo: (line, moveIndex) => jumpTo(line, moveIndex),
+      formatMove: formatNumberedMove,
+    });
+    renderChild.register(() => evaluationPanel.destroy());
+
     let treeViewport: HTMLDivElement | null = null;
     let treeInner: HTMLDivElement | null = null;
     let treeSvg: SVGSVGElement | null = null;
@@ -580,6 +620,10 @@ export function renderKif(
         if (!node) return;
         jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
       });
+    }
+
+    function formatNumberedMove(move: Move): string {
+      return `${move.n}${sideOfMove(move.n, source.initialTurn) === 'B' ? '▲' : '△'}${formatMoveLabel(move)}`;
     }
 
     function updateMeta() {
@@ -771,11 +815,8 @@ export function renderKif(
           cls: 'tree-node-text',
           attr: { x: NODE_WIDTH / 2, y: NODE_HEIGHT / 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' },
         });
-        const label =
-          node.ply === 0
-            ? '開始局面'
-            : `${node.ply}${sideOfMove(node.ply, source.initialTurn) === 'B' ? '▲' : '△'}${node.label}`;
-        text.textContent = label;
+        const { line, moveIndex } = node.jumpRef;
+        text.textContent = node.ply === 0 ? '開始局面' : formatNumberedMove(line.moves[moveIndex]);
       }
 
       const currentNode = Object.values(tree.nodes).find((node) => {
@@ -832,6 +873,7 @@ export function renderKif(
       boardView.show(position, lastMove, lastMove !== null && lastMove.previous === (previousMove ?? null));
       updateMeta();
       commentPanel.show(latestMove ?? root);
+      evaluationPanel.show(latestMove ?? root, currentLine);
       if (isPlaying && currentMoveIdx >= currentLine.moves.length) {
         stopAutoplay();
       }
@@ -938,5 +980,8 @@ export function renderKif(
       },
       currentRef: () => ({ lineIndex: enumerateLines(root).indexOf(currentLine), moveIndex: currentMoveIdx - 1 }),
       setBoardStyle,
+      source,
+      setEvalUnit: (unit) => evaluationPanel.setUnit(unit),
+      updateEvaluations: (results, progress) => evaluationPanel.update(results, progress),
     };
 }
