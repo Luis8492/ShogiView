@@ -105,22 +105,30 @@ export function buildMoveTree(root: VariationLine): MoveTree {
   return { rootId, nodes };
 }
 
-// Wide enough for the longest labels, such as 22銀不成.
-const NODE_WIDTH = 58;
-const NODE_HEIGHT = 28;
-const H_GAP = 26;
-const V_GAP = 16;
-const PADDING = 14;
+const FONT_SIZE = 14;
+const LABEL_PADDING = 9;
+const NODE_HEIGHT = 30;
+/** Leaves a gap even next to the longest labels, such as 22銀不成. */
+const COLUMN_WIDTH = 84;
+const V_GAP = 14;
+const PADDING = 12;
 /** Height of the move numbers, which stay above the tree when it scrolls. */
-const NUMBERS_HEIGHT = 20;
-/** How much of the tree stays visible around the current move. */
-const SCROLL_MARGIN = { x: NODE_WIDTH + H_GAP, y: NODE_HEIGHT + V_GAP };
+const NUMBERS_HEIGHT = 24;
+/** Where the lines to variations turn, before the middle of the column. */
+const TURN = COLUMN_WIDTH / 2 + 2;
+
+/** Boxes fit their labels, so that the text looks equally large in all of them. */
+function boxWidth(label: string): number {
+  const ems = Array.from(label).reduce((sum, char) => sum + (char < '\u0080' ? 0.6 : 1), 0);
+  return Math.round(ems * FONT_SIZE) + LABEL_PADDING * 2;
+}
 
 interface TreeNode {
   /** Null for the starting position. */
   move: Move | null;
-  x: number;
+  column: number;
   y: number;
+  width: number;
   box: Element;
   /** The line from the move before. Missing at the starting position. */
   edge?: Element;
@@ -173,13 +181,8 @@ export class VariationTree {
       // On top of the lines to variations, which share a part of their way with it.
       if (isActive && node.edge) node.edge.parentNode?.appendChild(node.edge);
     }
-    const column = this.current ? this.columnOf(this.current) : -1;
-    this.numbers.forEach((number, idx) => number.classList.toggle('is-current', idx === column));
+    this.numbers.forEach((number, idx) => number.classList.toggle('is-current', idx === this.current?.column));
     this.scrollToCurrent(isSmooth);
-  }
-
-  private columnOf({ x }: TreeNode): number {
-    return Math.round((x - PADDING) / (NODE_WIDTH + H_GAP));
   }
 
   private draw(root: VariationLine): void {
@@ -188,38 +191,38 @@ export class VariationTree {
     const numbers = inner.createSvg('svg', { cls: 'tree-numbers' });
     const svg = inner.createSvg('svg', { cls: 'variation-tree-svg' });
     const edges = svg.createSvg('g');
-    let width = 0;
+    let columns = 0;
 
     /** Draws a node and what follows it, and returns the first free height below. */
     const drawNode = (node: MoveNode, column: number, y: number, parent: TreeNode | null): number => {
       const { line, moveIndex } = node.jumpRef;
       const move = line.moves[moveIndex] ?? null;
-      const x = PADDING + column * (NODE_WIDTH + H_GAP);
-      width = Math.max(width, x + NODE_WIDTH + PADDING);
+      const width = boxWidth(node.label);
+      const middle = { x: columnMiddle(column), y: y + NODE_HEIGHT / 2 };
+      columns = Math.max(columns, column + 1);
       if (!this.numbers[column]) {
-        const number = numbers.createSvg('text', { attr: { x: x + NODE_WIDTH / 2, y: 14, 'text-anchor': 'middle' } });
+        const number = numbers.createSvg('text', { attr: { x: middle.x, y: 16, 'text-anchor': 'middle' } });
         number.textContent = String(node.ply);
         this.numbers[column] = number;
       }
       const side = move ? sideOfMove(move.n, this.options.initialTurn) : null;
       const group = svg.createSvg('g', {
         cls: ['tree-node', side === null ? 'is-start' : side === 'B' ? 'is-sente' : 'is-gote'],
-        attr: { transform: `translate(${x}, ${y})` },
+        attr: { transform: `translate(${middle.x}, ${middle.y})` },
       });
-      group.createSvg('rect', { cls: 'tree-node-rect', attr: { width: NODE_WIDTH, height: NODE_HEIGHT, rx: 5, ry: 5 } });
+      group.createSvg('rect', { cls: 'tree-node-rect', attr: { x: -width / 2, y: -NODE_HEIGHT / 2, width, height: NODE_HEIGHT, rx: 6 } });
       group.createSvg('text', {
         cls: 'tree-node-text',
-        attr: { x: NODE_WIDTH / 2, y: NODE_HEIGHT / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central' },
+        attr: { 'text-anchor': 'middle', 'dominant-baseline': 'central' },
       }).textContent = node.label;
       group.addEventListener('click', () => this.options.goTo(line, moveIndex));
 
-      const drawn: TreeNode = { move, x, y, box: group };
+      const drawn: TreeNode = { move, column, y, width, box: group };
       this.nodes.push(drawn);
       if (parent) {
-        const middle = NODE_HEIGHT / 2;
         drawn.edge = edges.createSvg('path', {
           cls: 'tree-edge',
-          attr: { d: `M ${parent.x + NODE_WIDTH} ${parent.y + middle} H ${x - H_GAP / 2} V ${y + middle} H ${x}` },
+          attr: { d: `M ${columnMiddle(parent.column) + parent.width / 2} ${parent.y + NODE_HEIGHT / 2} H ${middle.x - TURN} V ${middle.y} H ${middle.x - width / 2}` },
         });
       }
 
@@ -229,6 +232,7 @@ export class VariationTree {
     };
 
     const height = drawNode(tree.nodes[tree.rootId], 0, PADDING, null) - V_GAP + PADDING;
+    const width = PADDING * 2 + columns * COLUMN_WIDTH;
     inner.style.width = `${width}px`;
     for (const [element, elementHeight] of [[numbers, NUMBERS_HEIGHT], [svg, height]] as const) {
       element.setAttribute('width', String(width));
@@ -236,19 +240,28 @@ export class VariationTree {
     }
   }
 
+  /**
+   * Scrolls only when the move gets close to the edge, and then by an even number of columns. Otherwise the colors
+   * of the two sides would trade places on the screen, which flickers when stepping through a record.
+   */
   private scrollToCurrent(isSmooth: boolean): void {
     const { viewport, current } = this;
     if (!current || !viewport.clientWidth) return;
-    const { scrollLeft, scrollTop } = viewport;
-    const top = current.y - SCROLL_MARGIN.y;
-    const bottom = NUMBERS_HEIGHT + current.y + NODE_HEIGHT + SCROLL_MARGIN.y - viewport.clientHeight;
-    const left = current.x - SCROLL_MARGIN.x;
-    const right = current.x + NODE_WIDTH + SCROLL_MARGIN.x - viewport.clientWidth;
-    const target = {
-      left: Math.max(0, Math.min(left, Math.max(right, scrollLeft))),
-      top: Math.max(0, Math.min(top, Math.max(bottom, scrollTop))),
-    };
-    if (target.left === scrollLeft && target.top === scrollTop) return;
-    viewport.scrollTo({ ...target, behavior: isSmooth ? 'smooth' : 'auto' });
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = viewport;
+    const x = columnMiddle(current.column);
+    const isFarOff = x - COLUMN_WIDTH < scrollLeft || x + COLUMN_WIDTH > scrollLeft + clientWidth;
+    const rowHeight = NODE_HEIGHT + V_GAP;
+    const bottom = NUMBERS_HEIGHT + current.y + NODE_HEIGHT + rowHeight - clientHeight;
+    const toMiddle = isFarOff ? x - clientWidth / 2 - scrollLeft : 0;
+    const period = COLUMN_WIDTH * 2;
+    const isNarrow = clientWidth < COLUMN_WIDTH * 3;
+    const left = Math.max(0, scrollLeft + (isNarrow ? toMiddle : Math.sign(toMiddle) * Math.ceil(Math.abs(toMiddle) / period) * period));
+    const top = Math.max(0, Math.min(current.y - rowHeight, Math.max(bottom, scrollTop)));
+    if (left === scrollLeft && top === scrollTop) return;
+    viewport.scrollTo({ left, top, behavior: isSmooth ? 'smooth' : 'auto' });
   }
+}
+
+function columnMiddle(column: number): number {
+  return PADDING + (column + 0.5) * COLUMN_WIDTH;
 }

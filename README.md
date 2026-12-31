@@ -47,7 +47,7 @@
 ### Variation Tree
 
 * SVG-based variation tree displayed below the board, with the move numbers above it
-* Filled boxes are moves of sente, outlined boxes are moves of gote. The line on display is in the accent color of your theme
+* Moves of sente are shaded, moves of gote are not. The line on display is in the accent color of your theme
 * Click nodes to jump to corresponding moves
 * Scroll with mouse wheel
 

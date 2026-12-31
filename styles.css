@@ -888,7 +888,7 @@ align-self: stretch;
   background-color: var(--background-primary-alt);
 }
 .shogi-kif .tree-numbers text {
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   fill: var(--text-muted);
 }
@@ -901,46 +901,51 @@ align-self: stretch;
   max-width: none;
 }
 
-/* 先手は塗りつぶし、後手は白抜き。盤に出ている手順はアクセントカラー、ほかの手順は灰色 */
+/*
+ * 先手は淡い塗り、後手は塗りなし。盤に出ている手順はアクセントカラー、ほかの手順は灰色。
+ * 濃い塗りと白抜きを1手ごとに並べると縞模様になってちらつくので、濃くするのは現在の手の枠だけにする。
+ */
 .shogi-kif .variation-tree-svg {
-  --tree-node-color: var(--text-muted);
-  --tree-node-on-color: var(--background-primary);
+  --tree-color: var(--text-muted);
 }
 .shogi-kif .variation-tree-svg .is-active-line {
-  --tree-node-color: var(--interactive-accent);
-  --tree-node-on-color: var(--text-on-accent);
+  --tree-color: var(--interactive-accent);
 }
 .shogi-kif .tree-node {
   cursor: pointer;
 }
 .shogi-kif .tree-node-rect {
   fill: var(--background-primary);
-  stroke: var(--tree-node-color);
+  stroke: var(--tree-color);
+  stroke-opacity: 0.7;
 }
 .shogi-kif .tree-node.is-sente .tree-node-rect {
-  fill: var(--tree-node-color);
+  fill: var(--tree-color);
+  fill-opacity: 0.16;
+}
+.shogi-kif .tree-node.is-active-line .tree-node-rect {
+  stroke-opacity: 1;
+}
+.shogi-kif .tree-node.is-sente.is-active-line .tree-node-rect {
+  fill-opacity: 0.24;
 }
 .shogi-kif .tree-node-text {
   fill: var(--text-normal);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   pointer-events: none; /* 文字がマウス反応を邪魔しないように */
-}
-.shogi-kif .tree-node.is-sente .tree-node-text {
-  fill: var(--tree-node-on-color);
 }
 .shogi-kif .tree-edge {
   fill: none;
   stroke: var(--background-modifier-border);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .shogi-kif .tree-edge.is-active-line {
-  stroke: var(--tree-node-color);
+  stroke: var(--tree-color);
 }
 
 /* 現在の手 */
 .shogi-kif .tree-node.is-current .tree-node-rect {
-  stroke: var(--text-normal);
   stroke-width: 3;
 }
 .shogi-kif .tree-node.is-current .tree-node-text {
