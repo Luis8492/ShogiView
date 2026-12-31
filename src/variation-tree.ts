@@ -105,12 +105,12 @@ export function buildMoveTree(root: VariationLine): MoveTree {
   return { rootId, nodes };
 }
 
-// The longest labels, such as 22銀不成, just fit.
-const NODE_WIDTH = 56;
-const NODE_HEIGHT = 24;
-const H_GAP = 12;
-const V_GAP = 8;
-const PADDING = 8;
+// Wide enough for the longest labels, such as 22銀不成.
+const NODE_WIDTH = 58;
+const NODE_HEIGHT = 28;
+const H_GAP = 26;
+const V_GAP = 16;
+const PADDING = 14;
 /** Height of the move numbers, which stay above the tree when it scrolls. */
 const NUMBERS_HEIGHT = 20;
 /** How much of the tree stays visible around the current move. */
@@ -121,7 +121,9 @@ interface TreeNode {
   move: Move | null;
   x: number;
   y: number;
-  elements: Element[];
+  box: Element;
+  /** The line from the move before. Missing at the starting position. */
+  edge?: Element;
 }
 
 export interface VariationTreeOptions {
@@ -165,10 +167,11 @@ export class VariationTree {
     this.current = this.nodes.find((node) => node.move === (move ?? null)) ?? null;
     for (const node of this.nodes) {
       const isActive = activeMoves.has(node.move);
-      for (const element of node.elements) {
-        element.classList.toggle('is-active-line', isActive);
-        element.classList.toggle('is-current', node === this.current);
-      }
+      node.box.classList.toggle('is-active-line', isActive);
+      node.box.classList.toggle('is-current', node === this.current);
+      node.edge?.classList.toggle('is-active-line', isActive);
+      // On top of the lines to variations, which share a part of their way with it.
+      if (isActive && node.edge) node.edge.parentNode?.appendChild(node.edge);
     }
     const column = this.current ? this.columnOf(this.current) : -1;
     this.numbers.forEach((number, idx) => number.classList.toggle('is-current', idx === column));
@@ -210,14 +213,14 @@ export class VariationTree {
       }).textContent = node.label;
       group.addEventListener('click', () => this.options.goTo(line, moveIndex));
 
-      const drawn: TreeNode = { move, x, y, elements: [group] };
+      const drawn: TreeNode = { move, x, y, box: group };
       this.nodes.push(drawn);
       if (parent) {
         const middle = NODE_HEIGHT / 2;
-        drawn.elements.push(edges.createSvg('path', {
+        drawn.edge = edges.createSvg('path', {
           cls: 'tree-edge',
           attr: { d: `M ${parent.x + NODE_WIDTH} ${parent.y + middle} H ${x - H_GAP / 2} V ${y + middle} H ${x}` },
-        }));
+        });
       }
 
       let next = y;
