@@ -44,10 +44,7 @@ function addSvg<K extends keyof SVGElementTagNameMap>(
   tag: K,
   attributes: Record<string, string | number> = {},
 ): SVGElementTagNameMap[K] {
-  const el = parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, String(value));
-  parent.appendChild(el);
-  return el;
+  return parent.createSvg(tag, { attr: attributes });
 }
 
 const centerOf = ({ f, r }: Square): [number, number] => [LEFT + CELL_WIDTH * (9.5 - f), TOP + CELL_HEIGHT * (r - 0.5)];

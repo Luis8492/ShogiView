@@ -1,4 +1,4 @@
-import { MarkdownPostProcessorContext, MarkdownRenderChild, Platform, Plugin, TFile } from 'obsidian';
+import { MarkdownPostProcessorContext, MarkdownRenderChild, Platform, Plugin, TFile, requireApiVersion } from 'obsidian';
 
 import { YaneuraOu } from './src/engine/yaneuraou';
 import { AnalysisStore } from './src/evaluation/analysis';
@@ -122,7 +122,15 @@ export default class ShogiKifViewer extends Plugin {
     const leaf = existing ?? workspace.getRightLeaf(false);
     if (!leaf) return;
     if (!existing) await leaf.setViewState({ type: SEARCH_VIEW_TYPE, active: true });
-    await workspace.revealLeaf(leaf);
+    if (requireApiVersion('1.7.2')) {
+      await workspace.revealLeaf(leaf);
+    } else {
+      // revealLeaf() is older, but the review of the community directory dates it to 1.7.2, when it became async.
+      for (const sidebar of [workspace.leftSplit, workspace.rightSplit]) {
+        if (leaf.getRoot() === sidebar) sidebar.expand();
+      }
+      workspace.setActiveLeaf(leaf, { focus: true });
+    }
     if (position && leaf.view instanceof SearchView) leaf.view.loadPosition(position);
   }
 }
