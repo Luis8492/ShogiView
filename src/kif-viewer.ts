@@ -2,15 +2,19 @@ import type { BoardView, PlayerInfo } from './board/board-view';
 import { RealisticBoard } from './board/realistic-board';
 import { SimpleBoard } from './board/simple-board';
 import { CommentPanel } from './comments/comment-panel';
+import type { AnalysisProgress } from './evaluation/analysis';
+import { EvaluationPanel } from './evaluation/evaluation-panel';
+import type { Evaluations } from './evaluation/record-positions';
 import { formatMovePath } from './links/move-link';
-import type { BoardStyle, BoardWidthMode, ControlButtonLabelMode } from './settings';
+import { DEFAULT_SETTINGS } from './settings';
+import type { BoardStyle, BoardWidthMode, ControlButtonLabelMode, ViewPreferences } from './settings';
 import { BOARD_SIZE } from './shogi/board';
-import { JP_NUM_FULL } from './shogi/notation';
 import { parseSource } from './shogi/parse-source';
-import { clonePosition, enumerateLines, gatherMoves, locateMove, playLine, sideOfMove } from './shogi/replay';
+import { clonePosition, enumerateLines, locateMove, playLine, sideOfMove } from './shogi/replay';
 import type {
-  Move, MoveRef, ParsedMove, Position, Side, SourceFormat, VariationLine,
+  Move, MoveRef, ParsedMove, ParsedSource, Position, Side, SourceFormat, VariationLine,
 } from './shogi/types';
+import { VariationTree, formatShortMove } from './variation-tree';
 
 // --- Types & helpers ---
 export interface RenderChildLike {
@@ -37,6 +41,14 @@ export interface RenderKifOptions {
   onSaveComment?: (ref: MoveRef, comment: string) => Promise<boolean>;
   /** Adds a button that passes the displayed move, written as in links, to this callback. */
   onCopyLink?: (movePath: string) => void;
+  /** Adds a button that calls this to open a menu for evaluations. */
+  onEvaluationMenu?: (event: MouseEvent) => void;
+  /** Whether new evaluations can be added to the text. */
+  canSaveEvaluations?: boolean;
+  /** What to show below the board at first. */
+  preferences?: ViewPreferences;
+  /** Runs when the user changes what is shown below the board. */
+  onPreferencesChange?: (change: Partial<ViewPreferences>) => void;
   /** Turns [[wikilinks]] in comments into links. */
   onOpenLink?: (linktext: string, event: MouseEvent) => void;
   isLinkResolved?: (linktext: string) => boolean;
@@ -47,32 +59,16 @@ export interface RenderKifOptions {
 /** Lets code outside the viewer move it to another position. */
 export interface KifViewerHandle {
   container: HTMLElement;
+  source: ParsedSource;
   goTo(ref: MoveRef): void;
   currentRef(): MoveRef;
   setBoardStyle(style: BoardStyle): void;
+  setPreferences(change: Partial<ViewPreferences>): void;
+  /** Shows results of the engine in addition to the evaluations in the text. */
+  updateEvaluations(results: Evaluations, progress: AnalysisProgress | null): void;
 }
 
-export interface MoveJumpRef {
-  line: VariationLine;
-  moveIndex: number;
-  moveNumber: number;
-}
-
-export interface MoveNode {
-  id: string;
-  label: string;
-  ply: number;
-  parentId: string | null;
-  childIds: string[];
-  jumpRef: MoveJumpRef;
-}
-
-export interface MoveTree {
-  rootId: string;
-  nodes: Record<string, MoveNode>;
-}
-
-type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search' | 'link';
+type ControlButtonKind = 'first' | 'prev' | 'next' | 'last' | 'playPause' | 'search' | 'link' | 'evaluation';
 
 function resolveControlButtonLabelMode(mode?: ControlButtonLabelMode): ControlButtonLabelMode {
   return mode === 'icon-only' ? 'icon-only' : 'text-with-icon';
@@ -92,6 +88,7 @@ function getControlButtonText(
       case 'last': return '⏭';
       case 'search': return '🔍';
       case 'link': return '🔗';
+      case 'evaluation': return '📈';
       default: return '';
     }
   }
@@ -104,6 +101,7 @@ function getControlButtonText(
     case 'last': return 'Last ⏭';
     case 'search': return 'Search position 🔍';
     case 'link': return 'Copy link 🔗';
+    case 'evaluation': return 'Evaluation 📈';
     default: return '';
   }
 }
@@ -162,103 +160,6 @@ function playerInfo(header: Record<string, string>, side: Side): PlayerInfo {
     name: header['先手'] ?? header['下手'],
     time: header['先手持ち時間'] || header['先手持時間'] || header['持ち時間'],
   };
-}
-
-function numToFullWidth(n: number): string {
-  if (n >= 1 && n <= 9) {
-    return JP_NUM_FULL[n - 1];
-  }
-  return n.toString();
-}
-
-function squareToText(square: { f: number; r: number }): string {
-  return `${numToFullWidth(square.f)}${numToFullWidth(square.r)}`;
-}
-
-function formatMoveLabel(mv: Move): string {
-  const squareText = mv.rawTo === '同' ? '同' : squareToText(mv.to);
-  const kindText = mv.rawKind ?? mv.kind ?? '';
-  const dropText = mv.drop ? '打' : '';
-  const fromText = !mv.drop && mv.from ? `(${mv.from.f}${mv.from.r})` : '';
-  return `${squareText}${kindText}${dropText}${fromText}`;
-}
-
-export function buildMoveTree(root: VariationLine): MoveTree {
-  const nodes: Record<string, MoveNode> = {};
-  let counter = 0;
-
-  const createNode = (node: Omit<MoveNode, 'id'>): string => {
-    const id = `move-node-${counter++}`;
-    nodes[id] = { ...node, id };
-    return id;
-  };
-
-  const buildLineNodes = (line: VariationLine, parentId: string): string | null => {
-    const moveNodeIds = line.moves.map((mv, idx) => {
-      const id = createNode({
-        label: formatMoveLabel(mv),
-        ply: mv.n,
-        parentId: idx === 0 ? parentId : null,
-        childIds: [],
-        jumpRef: {
-          line,
-          moveIndex: idx,
-          moveNumber: mv.n,
-        },
-      });
-      return id;
-    });
-
-    for (let i = 0; i < moveNodeIds.length; i++) {
-      const nodeId = moveNodeIds[i];
-      if (i === 0) {
-        nodes[nodeId].parentId = parentId;
-      } else {
-        const parentMoveId = moveNodeIds[i - 1];
-        nodes[nodeId].parentId = parentMoveId;
-        nodes[parentMoveId].childIds.push(nodeId);
-      }
-    }
-
-    for (let i = 0; i < line.moves.length; i++) {
-      const mv = line.moves[i];
-      const nodeId = moveNodeIds[i];
-      for (const variation of mv.variations) {
-        const variationRoot = buildLineNodes(variation, nodeId);
-        if (variationRoot) {
-          nodes[nodeId].childIds.push(variationRoot);
-        }
-      }
-    }
-
-    for (const leadVariation of line.leadVariations) {
-      const variationRoot = buildLineNodes(leadVariation, parentId);
-      if (variationRoot) {
-        nodes[parentId].childIds.push(variationRoot);
-      }
-    }
-
-    return moveNodeIds[0] ?? null;
-  };
-
-  const rootId = createNode({
-    label: '開始局面',
-    ply: 0,
-    parentId: null,
-    childIds: [],
-    jumpRef: {
-      line: root,
-      moveIndex: -1,
-      moveNumber: 0,
-    },
-  });
-
-  const mainRoot = buildLineNodes(root, rootId);
-  if (mainRoot) {
-    nodes[rootId].childIds.push(mainRoot);
-  }
-
-  return { rootId, nodes };
 }
 
 export function renderKif(
@@ -346,22 +247,18 @@ export function renderKif(
       btnFirst.onclick = () => {
         stopAutoplay();
         applyCurrent(0);
-        updateVariationUI();
       };
       btnPrev.onclick = () => {
         stopAutoplay();
         applyCurrent(Math.max(0, currentMoveIdx - 1));
-        updateVariationUI();
       };
       btnNext.onclick = () => {
         stopAutoplay();
         applyCurrent(Math.min(currentLine.moves.length, currentMoveIdx + 1));
-        updateVariationUI();
       };
       btnLast.onclick = () => {
         stopAutoplay();
         applyCurrent(currentLine.moves.length);
-        updateVariationUI();
       };
       btnPlayPause.onclick = () => {
         toggleAutoplay();
@@ -395,6 +292,20 @@ export function renderKif(
         },
       });
       btnLink.onclick = () => onCopyLink(formatMovePath(root, locateMove(root, latestMove)));
+    }
+
+    const onEvaluationMenu = options?.onEvaluationMenu;
+    if (onEvaluationMenu) {
+      const btnEvaluation = toolbar.createEl('button', {
+        text: getControlButtonText(controlButtonLabelMode, 'evaluation'),
+        attr: {
+          type: 'button',
+          'aria-label': 'Evaluation menu',
+          'aria-haspopup': 'menu',
+          title: 'Analyze this record, and save or clear evaluations',
+        },
+      });
+      btnEvaluation.onclick = onEvaluationMenu;
     }
 
     if (hasMoves) {
@@ -470,7 +381,6 @@ export function renderKif(
           return;
         }
         applyCurrent(Math.min(currentLine.moves.length, currentMoveIdx + 1));
-        updateVariationUI();
       }, AUTOPLAY_INTERVAL_MS);
       autoPlayIntervalId = id;
       renderChild.registerInterval(id);
@@ -529,14 +439,23 @@ export function renderKif(
 
     const meta = boardArea.createDiv({ cls: 'meta' });
 
-    let treeViewport: HTMLDivElement | null = null;
-    let treeInner: HTMLDivElement | null = null;
-    let treeSvg: SVGSVGElement | null = null;
-    if (hasMoves) {
-      treeViewport = viewerRoot.createDiv({ cls: 'tree-viewport' });
-      treeInner = treeViewport.createDiv({ cls: 'tree-inner' });
-      treeSvg = treeInner.createSvg('svg', { cls: 'variation-tree-svg' });
-    }
+    const preferences = options?.preferences ?? DEFAULT_SETTINGS;
+    const evaluationPanel = new EvaluationPanel(viewerRoot, source, {
+      unit: preferences.evalUnit,
+      isGraphOpen: preferences.showGraph,
+      onChange: options?.onPreferencesChange,
+      canSave: options?.canSaveEvaluations ?? false,
+      goTo: (line, moveIndex) => jumpTo(line, moveIndex),
+      formatMove: formatNumberedMove,
+    });
+    renderChild.register(() => evaluationPanel.destroy());
+
+    const variationTree = hasMoves ? new VariationTree(viewerRoot, root, {
+      initialTurn: source.initialTurn,
+      isOpen: preferences.showVariationTree,
+      onToggle: (showVariationTree) => options?.onPreferencesChange?.({ showVariationTree }),
+      goTo: (line, moveIndex) => jumpTo(line, moveIndex),
+    }) : null;
 
     const commentsContainer = viewerRoot.createDiv({ cls: 'comments-container' });
     const onSaveComment = options?.onSaveComment;
@@ -552,7 +471,6 @@ export function renderKif(
     });
     renderChild.register(() => commentPanel.commit());
 
-    let activeTree: MoveTree | null = null;
     if (boardWidthMode === 'auto') {
       const handleViewportResize = () => {
         applyBoardWrapperWidth();
@@ -570,16 +488,8 @@ export function renderKif(
       }
     }
 
-    if (treeSvg) {
-      renderChild.registerDomEvent(treeSvg, 'click', (event: MouseEvent) => {
-        const nodeEl = (event.target as Element).closest('[data-node-id]');
-        if (!nodeEl || !activeTree) return;
-        const nodeId = nodeEl.getAttribute('data-node-id');
-        if (!nodeId) return;
-        const node = activeTree.nodes[nodeId];
-        if (!node) return;
-        jumpTo(node.jumpRef.line, node.jumpRef.moveIndex);
-      });
+    function formatNumberedMove(move: Move): string {
+      return `${move.n}${sideOfMove(move.n, source.initialTurn) === 'B' ? '▲' : '△'}${formatShortMove(move)}`;
     }
 
     function updateMeta() {
@@ -599,7 +509,6 @@ export function renderKif(
       currentLine = line;
       const targetCount = Math.max(0, Math.min(moveIndex + 1, currentLine.moves.length));
       applyCurrent(targetCount);
-      updateVariationUI();
     }
 
     function findMoveByNumber(
@@ -634,7 +543,6 @@ export function renderKif(
       stopAutoplay();
       if (moveNumber === 0) {
         applyCurrent(0);
-        updateVariationUI();
         return true;
       }
       const found = findMoveByNumber(root, moveNumber);
@@ -644,7 +552,6 @@ export function renderKif(
       if (found.line === currentLine) {
         const target = Math.max(0, Math.min(found.moveIndex + 1, currentLine.moves.length));
         applyCurrent(target);
-        updateVariationUI();
       } else {
         jumpTo(found.line, found.moveIndex);
       }
@@ -663,165 +570,6 @@ export function renderKif(
       return false;
     }
 
-    function renderMoveTree() {
-      if (!treeSvg || !treeInner || !treeViewport) {
-        activeTree = null;
-        return;
-      }
-
-      while (treeSvg.firstChild) {
-        treeSvg.removeChild(treeSvg.firstChild);
-      }
-
-      const tree = buildMoveTree(root);
-      activeTree = tree;
-      const executedMoves = new Set(gatherMoves(currentLine, currentMoveIdx));
-      const activeLineRanges = new Map<VariationLine, number | null>();
-      let pointer: VariationLine | undefined = currentLine;
-      let limit: number | null = null;
-      while (pointer) {
-        activeLineRanges.set(pointer, limit);
-        const parentLink: VariationLine['parent'] = pointer.parent;
-        if (!parentLink) break;
-        limit = Math.max(parentLink.anchorMoveCount - 1, -1);
-        pointer = parentLink.line;
-      }
-
-      const NODE_WIDTH = 140;
-      const NODE_HEIGHT = 32;
-      const H_GAP = 56;
-      const V_GAP = 24;
-      const PADDING = 24;
-      const positions: Record<string, { x: number; y: number; depth: number }> = {};
-      let maxDepth = 0;
-
-      const layoutNode = (nodeId: string, depth: number, yStart: number): number => {
-        const node = tree.nodes[nodeId];
-        maxDepth = Math.max(maxDepth, depth);
-        positions[nodeId] = { x: depth * (NODE_WIDTH + H_GAP), y: yStart, depth };
-        if (!node.childIds.length) {
-          return yStart + NODE_HEIGHT + V_GAP;
-        }
-        const [mainChild, ...branchChildren] = node.childIds;
-        let cursor = layoutNode(mainChild, depth + 1, yStart);
-        for (const childId of branchChildren) {
-          cursor = layoutNode(childId, depth + 1, cursor);
-        }
-        return Math.max(cursor, yStart + NODE_HEIGHT + V_GAP);
-      };
-
-      const layoutEnd = layoutNode(tree.rootId, 0, 0);
-
-      const totalHeight = Math.max(layoutEnd - V_GAP, NODE_HEIGHT);
-      const totalWidth = maxDepth * (NODE_WIDTH + H_GAP) + NODE_WIDTH;
-      const svgWidth = totalWidth + PADDING * 2;
-      const svgHeight = totalHeight + PADDING * 2;
-      treeSvg.setAttribute('width', String(svgWidth));
-      treeSvg.setAttribute('height', String(svgHeight));
-      treeInner.style.width = `${svgWidth}px`;
-      treeInner.style.height = `${svgHeight}px`;
-
-      const groupOffset = `translate(${PADDING}, ${PADDING})`;
-      const edgeGroup = treeSvg.createSvg('g', { cls: 'tree-edges', attr: { transform: groupOffset } });
-
-      for (const node of Object.values(tree.nodes)) {
-        if (!node.parentId) continue;
-        const parentPos = positions[node.parentId];
-        const childPos = positions[node.id];
-        if (!parentPos || !childPos) continue;
-        const startX = parentPos.x + NODE_WIDTH;
-        const startY = parentPos.y + NODE_HEIGHT / 2;
-        const endX = childPos.x;
-        const endY = childPos.y + NODE_HEIGHT / 2;
-        const midX = startX + H_GAP / 2;
-        edgeGroup.createSvg('path', {
-          cls: 'tree-edge',
-          attr: { d: `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}` },
-        });
-      }
-
-      const nodeGroup = treeSvg.createSvg('g', { cls: 'tree-nodes', attr: { transform: groupOffset } });
-
-      for (const node of Object.values(tree.nodes)) {
-        const pos = positions[node.id];
-        if (!pos) continue;
-        const isDone =
-          node.jumpRef.moveIndex >= 0 &&
-          executedMoves.has(node.jumpRef.line.moves[node.jumpRef.moveIndex]);
-        const isCurrent =
-          latestMove !== undefined &&
-          node.jumpRef.moveIndex >= 0 &&
-          node.jumpRef.line.moves[node.jumpRef.moveIndex] === latestMove;
-        const activeLimit = activeLineRanges.get(node.jumpRef.line);
-        const isActiveLine =
-          activeLimit !== undefined &&
-          (node.jumpRef.moveIndex < 0 ||
-            activeLimit === null ||
-            node.jumpRef.moveIndex <= activeLimit);
-        const group = nodeGroup.createSvg('g', {
-          cls: 'tree-node',
-          attr: { 'data-node-id': node.id, transform: `translate(${pos.x}, ${pos.y})` },
-        });
-        if (isDone) group.classList.add('is-done');
-        if (isCurrent) group.classList.add('is-current');
-        if (isActiveLine) group.classList.add('is-active-line');
-
-        group.createSvg('rect', { cls: 'tree-node-rect', attr: { width: NODE_WIDTH, height: NODE_HEIGHT, rx: 6, ry: 6 } });
-        const text = group.createSvg('text', {
-          cls: 'tree-node-text',
-          attr: { x: NODE_WIDTH / 2, y: NODE_HEIGHT / 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' },
-        });
-        const label =
-          node.ply === 0
-            ? '開始局面'
-            : `${node.ply}${sideOfMove(node.ply, source.initialTurn) === 'B' ? '▲' : '△'}${node.label}`;
-        text.textContent = label;
-      }
-
-      const currentNode = Object.values(tree.nodes).find((node) => {
-        if (!latestMove) return node.ply === 0 && currentMoveIdx === 0;
-        return (
-          node.jumpRef.moveIndex >= 0 &&
-          node.jumpRef.line.moves[node.jumpRef.moveIndex] === latestMove
-        );
-      });
-      if (currentNode) {
-        const pos = positions[currentNode.id];
-        if (pos) {
-          const margin = 40;
-          const viewLeft = treeViewport.scrollLeft;
-          const viewTop = treeViewport.scrollTop;
-          const viewRight = viewLeft + treeViewport.clientWidth;
-          const viewBottom = viewTop + treeViewport.clientHeight;
-          const nodeLeft = pos.x + PADDING;
-          const nodeRight = nodeLeft + NODE_WIDTH;
-          const nodeTop = pos.y + PADDING;
-          const nodeBottom = nodeTop + NODE_HEIGHT;
-          let targetLeft: number | null = null;
-          let targetTop: number | null = null;
-          if (nodeLeft - margin < viewLeft) {
-            targetLeft = Math.max(nodeLeft - margin, 0);
-          } else if (nodeRight + margin > viewRight) {
-            const maxLeft = Math.max(treeViewport.scrollWidth - treeViewport.clientWidth, 0);
-            targetLeft = Math.min(nodeRight + margin - treeViewport.clientWidth, maxLeft);
-          }
-          if (nodeTop - margin < viewTop) {
-            targetTop = Math.max(nodeTop - margin, 0);
-          } else if (nodeBottom + margin > viewBottom) {
-            const maxTop = Math.max(treeViewport.scrollHeight - treeViewport.clientHeight, 0);
-            targetTop = Math.min(nodeBottom + margin - treeViewport.clientHeight, maxTop);
-          }
-          if (targetLeft !== null || targetTop !== null) {
-            treeViewport.scrollTo({
-              left: targetLeft ?? treeViewport.scrollLeft,
-              top: targetTop ?? treeViewport.scrollTop,
-              behavior: isPlaying ? 'smooth' : 'auto',
-            });
-          }
-        }
-      }
-    }
-
     function applyCurrent(idx: number) {
       const clamped = Math.max(0, Math.min(idx, currentLine.moves.length));
       currentMoveIdx = clamped;
@@ -832,15 +580,12 @@ export function renderKif(
       boardView.show(position, lastMove, lastMove !== null && lastMove.previous === (previousMove ?? null));
       updateMeta();
       commentPanel.show(latestMove ?? root);
+      evaluationPanel.show(latestMove ?? root, currentLine);
+      variationTree?.show(currentLine, latestMove, isPlaying);
       if (isPlaying && currentMoveIdx >= currentLine.moves.length) {
         stopAutoplay();
       }
     }
-
-    function updateVariationUI() {
-      renderMoveTree();
-    }
-
 
     function setStartMoveError(message: string | null) {
       if (!startMoveControls || !startMoveFeedback) return;
@@ -886,25 +631,21 @@ export function renderKif(
           event.preventDefault();
           stopAutoplay();
           applyCurrent(Math.max(0, currentMoveIdx - 1));
-          updateVariationUI();
           break;
         case 'ArrowRight':
           event.preventDefault();
           stopAutoplay();
           applyCurrent(Math.min(currentLine.moves.length, currentMoveIdx + 1));
-          updateVariationUI();
           break;
         case 'Home':
           event.preventDefault();
           stopAutoplay();
           applyCurrent(0);
-          updateVariationUI();
           break;
         case 'End':
           event.preventDefault();
           stopAutoplay();
           applyCurrent(currentLine.moves.length);
-          updateVariationUI();
           break;
         case ' ': // Space key in some browsers
         case 'Space':
@@ -919,7 +660,6 @@ export function renderKif(
 
     updatePlayButton();
     applyCurrent(0);
-    updateVariationUI();
     if (hasMoves && requestedInitialMove !== undefined && !Number.isNaN(requestedInitialMove)) {
       if (startMoveInput) {
         startMoveInput.value = requestedInitialMove.toString();
@@ -938,5 +678,12 @@ export function renderKif(
       },
       currentRef: () => ({ lineIndex: enumerateLines(root).indexOf(currentLine), moveIndex: currentMoveIdx - 1 }),
       setBoardStyle,
+      source,
+      setPreferences: ({ evalUnit, showGraph, showVariationTree }) => {
+        if (evalUnit !== undefined) evaluationPanel.setUnit(evalUnit);
+        if (showGraph !== undefined) evaluationPanel.setGraphOpen(showGraph);
+        if (showVariationTree !== undefined) variationTree?.setOpen(showVariationTree);
+      },
+      updateEvaluations: (results, progress) => evaluationPanel.update(results, progress),
     };
 }

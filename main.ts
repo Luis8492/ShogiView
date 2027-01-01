@@ -1,5 +1,7 @@
-import { MarkdownPostProcessorContext, MarkdownRenderChild, Plugin, TFile } from 'obsidian';
+import { MarkdownPostProcessorContext, MarkdownRenderChild, Platform, Plugin, TFile } from 'obsidian';
 
+import { YaneuraOu } from './src/engine/yaneuraou';
+import { AnalysisStore } from './src/evaluation/analysis';
 import { SEARCH_ICON, registerIcons } from './src/icons';
 import { KIF_FILE_VIEW_TYPE, KifFileView } from './src/kif-file-view';
 import { RecordSource, RecordViewer } from './src/record-viewer';
@@ -17,6 +19,7 @@ const SOURCE_FORMATS: SourceFormat[] = ['kif', 'sfen', 'bod', 'csa'];
 export default class ShogiKifViewer extends Plugin {
   settings: ShogiViewSettings;
   private readonly viewers = new ViewerRegistry();
+  private readonly analyses = new AnalysisStore(() => new YaneuraOu());
 
   override async onload(): Promise<void> {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<ShogiViewSettings> | null);
@@ -27,6 +30,7 @@ export default class ShogiKifViewer extends Plugin {
     }
     this.registerKifFiles();
     this.registerSearch();
+    this.register(() => this.analyses.stopAll());
   }
 
   async saveSettings(): Promise<void> {
@@ -60,6 +64,19 @@ export default class ShogiKifViewer extends Plugin {
       boardWidthMode: this.settings.boardWidthMode,
       boardWrapperWidth: this.settings.boardWrapperWidth,
       onSearchPosition: (position) => void this.openSearch(position),
+      preferences: this.settings,
+      onPreferencesChange: (change) => {
+        Object.assign(this.settings, change);
+        this.viewers.setPreferences(change);
+        void this.saveSettings();
+      },
+      analyses: this.analyses,
+      canAnalyze: Platform.isDesktopApp && YaneuraOu.isSupported(),
+      getLevel: () => this.settings.analysisLevel,
+      setLevel: (analysisLevel) => {
+        this.settings.analysisLevel = analysisLevel;
+        void this.saveSettings();
+      },
     });
   }
 

@@ -23,23 +23,14 @@
 .shogi-kif .tree-viewport {
     scrollbar-width: auto;
     scrollbar-color: var(--text-muted) transparent;
-    width: 100%;
-    height: 100%;
-    
-    overflow: auto; 
-    
-    position: relative;
-    display: block;
-    
-    max-height: 300px; 
-    
-    /* レイアウト維持のための設定 */
-    flex: 0 0 auto; 
-    border-top: 1px solid var(--background-modifier-border);
+    overflow: auto;
+    max-height: 300px;
     background-color: var(--background-primary-alt);
-    margin-top: 8px;
     user-select: none;
     -webkit-user-select: none;
+}
+.shogi-kif .tree-viewport.is-folded {
+    display: none;
 }
 
 .shogi-kif::-webkit-scrollbar,
@@ -252,12 +243,6 @@ max-height: 320px;
 .shogi-kif .move-list-empty {
 padding: 8px;
 color: var(--text-muted);
-}
-.shogi-kif .variation-tree {
-display: flex;
-flex-direction: column;
-gap: 6px;
-padding: 2px 0;
 }
 .shogi-kif .variation-node {
 --variation-indent-size: 18px;
@@ -655,6 +640,197 @@ white-space: pre-wrap;
 align-self: stretch;
 }
 
+.shogi-kif .evaluation-panel {
+  --evaluation-line: var(--color-blue, #086ddd);
+  /* The purple of the theme is too close to its blue. */
+  --evaluation-fork: #a0408f;
+  --evaluation-mistake: var(--color-orange, #ec7500);
+  --evaluation-blunder: var(--color-red, #e93147);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-dark .shogi-kif .evaluation-panel {
+  --evaluation-fork: #dfa6d8;
+}
+.shogi-kif .evaluation-panel.is-empty {
+  display: none;
+}
+.shogi-kif .evaluation-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shogi-kif .evaluation-panel.is-folded :is(.evaluation-units, .evaluation-graph, .evaluation-summary) {
+  display: none;
+}
+.shogi-kif .fold-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.shogi-kif .fold-arrow {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shogi-kif .fold-button[aria-expanded="true"] .fold-arrow {
+  transform: rotate(90deg);
+}
+.shogi-kif .evaluation-current {
+  font-weight: 600;
+}
+.shogi-kif .evaluation-status {
+  font-size: 0.9em;
+  color: var(--text-muted);
+}
+.shogi-kif .evaluation-units {
+  display: flex;
+  margin-left: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.shogi-kif .evaluation-units button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 0.85em;
+}
+.shogi-kif .evaluation-units button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent, #fff);
+}
+.shogi-kif .evaluation-graph {
+  position: relative;
+  min-height: 170px;
+}
+.shogi-kif .evaluation-graph svg {
+  display: block;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.shogi-kif .graph-grid {
+  stroke: var(--background-modifier-border);
+}
+.shogi-kif .graph-axis {
+  stroke: var(--text-faint);
+}
+.shogi-kif .graph-tick {
+  font-size: 11px;
+  fill: var(--text-muted);
+}
+.shogi-kif .graph-main,
+.shogi-kif .graph-branch {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.shogi-kif .graph-main {
+  stroke: var(--evaluation-line);
+  stroke-width: 2;
+}
+.shogi-kif .graph-branch {
+  stroke: var(--text-muted);
+  stroke-opacity: 0.55;
+  stroke-width: 1.5;
+}
+.shogi-kif .graph-current-line {
+  stroke: var(--evaluation-line);
+  stroke-width: 1.5;
+}
+.shogi-kif .graph-dot {
+  stroke: var(--background-primary);
+  stroke-width: 2;
+}
+.shogi-kif .graph-dot.is-fork {
+  fill: var(--evaluation-fork);
+}
+.shogi-kif .graph-dot.is-mistake {
+  fill: var(--evaluation-mistake);
+}
+.shogi-kif .graph-dot.is-blunder {
+  fill: var(--evaluation-blunder);
+}
+.shogi-kif .graph-current-dot {
+  fill: var(--background-primary);
+  stroke: var(--evaluation-line);
+  stroke-width: 2.5;
+}
+.shogi-kif .graph-crosshair {
+  stroke: var(--text-muted);
+  visibility: hidden;
+}
+.shogi-kif .graph-tooltip {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.shogi-kif .evaluation-graph.is-hovered .graph-crosshair,
+.shogi-kif .evaluation-graph.is-hovered .graph-tooltip {
+  visibility: visible;
+}
+.shogi-kif .evaluation-summary {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.shogi-kif .evaluation-summary th,
+.shogi-kif .evaluation-summary td {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 0.85em;
+  text-align: right;
+}
+.shogi-kif .evaluation-summary th {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.shogi-kif .evaluation-summary tbody th {
+  text-align: left;
+  white-space: nowrap;
+}
+.shogi-kif .evaluation-summary .is-mistake::before,
+.shogi-kif .evaluation-summary .is-blunder::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--evaluation-mistake);
+}
+.shogi-kif .evaluation-summary .is-blunder::before {
+  background: var(--evaluation-blunder);
+}
 .shogi-kif .comments-container {
   margin-top: 8px;
 }
@@ -697,63 +873,83 @@ align-self: stretch;
   margin-top: 4px;
 }
 
-.shogi-kif .tree-inner {
-    display: block;
-    position: relative;
+.shogi-kif .variation-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-
+/* 手数。縦にスクロールしても上に残る */
+.shogi-kif .tree-numbers {
+  display: block;
+  max-width: none;
+  position: sticky;
+  top: 0;
+  background-color: var(--background-primary-alt);
+}
+.shogi-kif .tree-numbers text {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--text-muted);
+}
+.shogi-kif .tree-numbers text.is-current {
+  font-weight: 700;
+  fill: var(--text-normal);
+}
 .shogi-kif .variation-tree-svg {
-    display: block;
-    max-width: none;
+  display: block;
+  max-width: none;
 }
 
-/* ボックス自体の色 */
+/*
+ * 先手は淡い塗り、後手は塗りなし。盤に出ている手順はアクセントカラー、ほかの手順は灰色。
+ * 濃い塗りと白抜きを1手ごとに並べると縞模様になってちらつくので、濃くするのは現在の手の枠だけにする。
+ */
+.shogi-kif .variation-tree-svg {
+  --tree-color: var(--text-muted);
+}
+.shogi-kif .variation-tree-svg .is-active-line {
+  --tree-color: var(--interactive-accent);
+}
+.shogi-kif .tree-node {
+  cursor: pointer;
+}
 .shogi-kif .tree-node-rect {
-    /* Obsidianの標準的な「入力欄」や「ボタン」の背景色を使う */
-    fill: var(--background-secondary-alt); 
-    stroke: var(--background-modifier-border);
-    stroke-width: 1px;
+  fill: var(--background-primary);
+  stroke: var(--tree-color);
+  stroke-opacity: 0.7;
 }
-
-/* 文字の色 */
-.shogi-kif .tree-node-text {
-    /* Obsidianの標準テキスト色を強制する */
-    fill: var(--text-normal);
-    font-family: inherit;
-    font-size: 14px;
-    pointer-events: none; /* 文字がマウス反応を邪魔しないように */
+.shogi-kif .tree-node.is-sente .tree-node-rect {
+  fill: var(--tree-color);
+  fill-opacity: 0.16;
 }
-
-/* アクティブな（選択されている）ノードの色を強調する */
 .shogi-kif .tree-node.is-active-line .tree-node-rect {
-    fill: var(--interactive-accent);
-    stroke: var(--interactive-accent);
+  stroke-opacity: 1;
 }
-
-.shogi-kif .tree-node.is-active-line .tree-node-text {
-    /* アクセントカラーの上では文字を白抜きにする（Obsidianのルールに合わせる） */
-    fill: var(--text-on-accent);
+.shogi-kif .tree-node.is-sente.is-active-line .tree-node-rect {
+  fill-opacity: 0.24;
 }
-
-/* ツリーの枝（線）の色 */
+.shogi-kif .tree-node-text {
+  fill: var(--text-normal);
+  font-family: inherit;
+  font-size: 14px;
+  pointer-events: none; /* 文字がマウス反応を邪魔しないように */
+}
 .shogi-kif .tree-edge {
-    stroke: var(--background-modifier-border);
-    stroke-width: 2px;
-    fill: none;
+  fill: none;
+  stroke: var(--background-modifier-border);
+  stroke-width: 1.5;
+}
+.shogi-kif .tree-edge.is-active-line {
+  stroke: var(--tree-color);
 }
 
-/* 現在の手（一点のみ）を強調 */
+/* 現在の手 */
 .shogi-kif .tree-node.is-current .tree-node-rect {
-    stroke: var(--interactive-accent-highlight); /* 明るい色 */
-    stroke-width: 3px; /* 枠線を太くする */
-    filter: drop-shadow(0 0 4px var(--interactive-accent)); /* 光らせる */
+  stroke-width: 3;
 }
-
-/* 文字も見やすく */
 .shogi-kif .tree-node.is-current .tree-node-text {
-    font-weight: bold;
-    fill: var(--text-on-accent);
+  font-weight: 700;
 }
 
 /* Standalone KIF files */

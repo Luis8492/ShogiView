@@ -1,5 +1,7 @@
+import { isEvaluationLine, readEvaluation } from '../evaluation/evaluation-comment';
 import { promoteKind } from './board';
 import { JAPANESE_KIND_MAP, JP_NUM_FULL, JP_NUM_KANJI, PIECE_NAME_PATTERN, parseSquare } from './notation';
+import { enumerateLines } from './replay';
 import type { Commented, ParsedMove, PieceKind, Square, VariationLine } from './types';
 
 interface PieceTokenInfo {
@@ -55,10 +57,14 @@ function parsePieceToken(token: string): PieceTokenInfo | null {
 }
 
 export function createRootLine(): VariationLine {
-  return { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true, sourceLine: 0, commentLines: [] };
+  return { startMoveNumber: 1, moves: [], leadVariations: [], isExpanded: true, sourceLine: 0, commentLines: [], evaluationLines: [] };
 }
 
 function addComment(target: Commented, text: string, sourceLine: number): void {
+  if (isEvaluationLine(text)) {
+    target.evaluationLines.push(sourceLine);
+    return;
+  }
   target.comment = target.comment ? `${target.comment}\n${text}` : text;
   target.commentLines.push(sourceLine);
 }
@@ -118,6 +124,7 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
         isExpanded: false,
         sourceLine,
         commentLines: [],
+        evaluationLines: [],
       };
       if (anchorMove) {
         anchorMove.variations.push(variationLine);
@@ -185,17 +192,27 @@ export function parseKif(text: string): { header: Record<string,string>, root: V
         areVariationsExpanded: false,
         sourceLine,
         commentLines: [],
+        evaluationLines: [],
       };
       if (ctx.line.parent && !ctx.line.moves.length) {
         // A comment between 変化 and the first move of the variation describes that move.
         mv.comment = ctx.line.comment;
         mv.commentLines = ctx.line.commentLines;
+        mv.evaluationLines = ctx.line.evaluationLines;
         ctx.line.comment = undefined;
         ctx.line.commentLines = [];
+        ctx.line.evaluationLines = [];
       }
       ctx.line.moves.push(mv);
       ctx.prevMove = mv;
     }
   }
+
+  // After the moves, because a line of play can start by capturing on the square of the move before it.
+  const readEvaluations = (target: Commented, to?: Square) => {
+    target.evaluation = readEvaluation(target.evaluationLines.map((idx) => lines[idx].trim().slice(1).trim()), to);
+  };
+  readEvaluations(root);
+  for (const line of enumerateLines(root)) for (const move of line.moves) readEvaluations(move, move.to);
   return { header, root };
 }

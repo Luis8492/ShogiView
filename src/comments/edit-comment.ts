@@ -16,7 +16,7 @@ export function normalizeComment(comment: string): string {
 }
 
 /** Line where a comment on the starting position goes: right before the first move. */
-function startCommentLine(root: VariationLine, lineCount: number): number {
+export function startCommentLine(root: VariationLine, lineCount: number): number {
   const starts = [...root.moves.slice(0, 1), ...root.leadVariations.slice(0, 1)].map(({ sourceLine }) => sourceLine);
   return Math.min(lineCount, ...starts);
 }

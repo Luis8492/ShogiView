@@ -38,15 +38,22 @@
 * Match the whole board, or only the squares you choose
 * Searches `kif`, `sfen`, `bod`, and `csa` code blocks and standalone `.kif` / `.kifu` files
 
+### Evaluation
+
+* Graph of the evaluation or the winning rate over the whole game, including variations, with mistakes and blunders marked
+* Built-in engine that evaluates every move of a record, or a single position, without a connection to the internet (desktop only)
+* Evaluations are saved in the note in the format of ShogiGUI, and records that ShogiGUI or ShogiBoard has analyzed show their graph right away
+
 ### Variation Tree
 
-* SVG-based variation tree displayed below the board
+* SVG-based variation tree displayed below the board, with the move numbers above it
+* Moves of sente are shaded, moves of gote are not. The line on display is in the accent color of your theme
 * Click nodes to jump to corresponding moves
 * Scroll with mouse wheel
 
   * Vertical: wheel
   * Horizontal: Shift + wheel
-* All variations are expanded by default (no folding)
+* All variations are expanded (no folding of single variations)
 
 ---
 
@@ -152,8 +159,11 @@ P-00FU
 ### Viewer Layout
 
 * **Board & controls**: top
-* **Variation tree**: below the board
+* **Evaluation**: below the board, if the record has evaluations
+* **Variation tree**: below the board and the evaluation
 * **Comments panel**: below the variation tree
+
+Select the arrow next to the evaluation to hide the graph, or the one next to **Variations** to hide the variation tree. This applies to all records, and the plugin remembers it.
 
 Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 
@@ -162,6 +172,30 @@ Click inside the viewer (or its controls) once to enable keyboard shortcuts.
 Select the comment below the board to edit it. Click outside the text or press Ctrl+Enter (Cmd+Enter on macOS) to save, or press Esc to cancel. The comment is written to the note as `*` lines below the move, or above the first move for the starting position. Remove all the text to delete the comment.
 
 This works for `kif` code blocks in notes. If a note has several identical blocks and Obsidian does not tell which one a viewer belongs to, the comment is not saved and a message is shown.
+
+### Evaluating records
+
+Nothing is analyzed until you ask for it. Select **Evaluation 📈** above the board, then:
+
+* **Start analysis** evaluates the positions that have no evaluation yet: the main line from the start, then the variations. The results appear while the analysis runs, and it goes on when you open another note. **Stop analysis** ends it and keeps the results so far.
+* **Light**, **Standard** (default) and **Deep** set how thoroughly each position is searched: 1, 2 or 4 million nodes. To analyze a record again at another level, clear its evaluations first.
+* **Save to note** writes the results into the code block. Until then they are only kept in memory, and are lost when Obsidian closes.
+* **Clear evaluations…** removes all evaluations of the record from the note after asking you, including those from other apps. Your comments stay.
+
+In the graph, up is good for sente. Select a point to go to that position. The dots mark moves that lowered the winning rate of the player by 15 points or more (**mistake**) or by 30 or more (**blunder**), and positions where variations start. The table below counts them for the line on display, together with **inaccuracies** (7.5 points or more) and the share of moves that the engine would have played too. The buttons above the graph switch between the winning rate and the evaluation, which is cut off at ±2000.
+
+`sfen`, `bod` and `csa` code blocks have the same menu, and show the evaluation of the position as text. Records in standalone KIF files can be analyzed, but the results cannot be saved.
+
+Each evaluation is one line below the move it belongs to, after its comment:
+
+```
+   2 ３四歩(33)
+**解析 0 ○ 時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 61 読み筋 ▲２六歩(27)
+```
+
+It holds the time, the depth, the number of nodes, the evaluation from the point of view of sente (`+詰 5` for a mate in 5 moves) and the best next move. `○` means that the move above was the best one. In `csa` blocks the line starts with `'**`, which makes it a comment. If a position has several such lines, for example for the second-best moves, the one with the greatest depth counts. These lines are not shown among the comments, and editing a comment does not change them.
+
+The engine uses one processor core and needs a feature that Obsidian does not offer on mobile. Graphs are shown there too.
 
 ### Links in comments
 
@@ -349,6 +383,8 @@ artifacts/ui-preview.png
 
 ## License
 
-BSD Zero Clause License (0BSD). See `LICENSE` for details.
+The source code in this repository is under the BSD Zero Clause License (0BSD). See `LICENSE` for details.
+
+`main.js`, the file that Obsidian installs, also contains the shogi engine [YaneuraOu](https://github.com/yaneurao/YaneuraOu) as built for browsers by [mizar](https://github.com/mizar/YaneuraOu.wasm) (npm package `@mizarjp/yaneuraou.k-p`). The engine is under the GNU General Public License v3.0, so `main.js` as a whole is distributed under that license. Its text is at the end of the file. The source code of the engine is in [the repository of that build](https://github.com/mizar/YaneuraOu.wasm/tree/c9c34f240f89b611ca34060466e61220b0d3180c).
 
 The characters on the realistic pieces are outlines of [Shippori Mincho B1](https://github.com/fontdasu/ShipporiMincho), licensed under the SIL Open Font License 1.1.

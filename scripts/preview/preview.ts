@@ -55,9 +55,10 @@ const installDomHelpers = () => {
 
   const elementProto = Element.prototype as any;
   if (!elementProto.createSvg) {
-    elementProto.createSvg = function createSvg(tag: string, options?: { cls?: string; attr?: Record<string, string | number> }) {
+    elementProto.createSvg = function createSvg(tag: string, options?: { cls?: string | string[]; attr?: Record<string, string | number> }) {
       const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-      if (options?.cls) element.setAttribute('class', options.cls);
+      // Like Obsidian, this rejects a string with several class names.
+      if (options?.cls) element.classList.add(...[options.cls].flat());
       Object.entries(options?.attr ?? {}).forEach(([key, value]) => {
         element.setAttribute(key, String(value));
       });
@@ -131,15 +132,20 @@ const sampleKif = `# ----  ぴよ将棋 棋譜ファイル  ----
 先手：プレイヤー
 後手：プレイヤー
 手数----指手---------消費時間--
-手数----指手---------消費時間--
+**解析 0  時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 43 読み筋 ▲７六歩(77)
    1 ７六歩(77)        ( 0:12/00:00:12)
+**解析 0 ○ 時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 38 読み筋 △８四歩(83)
    2 ３四歩(33)        ( 0:05/00:00:05)
+**解析 0  時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 61 読み筋 ▲２六歩(27)
    3 ６六歩(67)        ( 0:01/00:00:13)
+**解析 0  時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 -510 読み筋 △８四歩(83)
 *角道ふさぐ。[[矢倉の組み方]]と[[対局ノート#var38/move42|この局面]]も参照
 
 変化：3手
    3 ２六歩(27)        ( 0:02/00:00:14)
+**解析 0 ○ 時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 55 読み筋 △８四歩(83)
    4 ８八角成(22)       ( 0:05/00:00:10)
+**解析 0  時間 00:03.1 深さ 20/24 ノード数 1984834 評価値 90 読み筋 ▲同　銀(79)
    5 同　銀(79)        ( 0:01/00:00:15)
 `;
 
@@ -158,6 +164,8 @@ try {
       console.log('Save comment', ref, comment);
       return true;
     },
+    onEvaluationMenu: () => console.log('Evaluation menu'),
+    canSaveEvaluations: true,
     onCopyLink: (movePath) => console.log('Copy link', movePath),
     onOpenLink: (linktext) => console.log('Open link', linktext),
     isLinkResolved: (linktext) => linktext.startsWith('対局ノート'),
