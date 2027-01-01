@@ -43,7 +43,8 @@ npm run build
 - `npm run lint` で、公式ディレクトリの自動審査とほぼ同じルール(`eslint-plugin-obsidianmd`)を確認できる。
 - 審査の対象から外れるのは、`scripts/`、`tests/` など決まった名前のものだけ。Obsidian の中で動かない開発用のコード(`scripts/preview/` など)はその下に置く。
 - 審査は `styles.css` も見る。`!important`、同じプロパティの重複、`column-gap`(`gap` を使う)は指摘される。
-- 設定画面の `getSettingDefinitions()` を求める警告は残してある。Obsidian 1.13 以降の API なので、`minAppVersion` を上げるときに移行する。
+- 審査のルールは、手元の版より古いことがある。1.2.2 の審査の警告は、手元の 0.6.0 では出ず、`eslint-plugin-obsidianmd` の 0.4.2 で再現した。審査の画面にだけ出る警告は、別のフォルダーに古い版を入れて調べる。
+- `minAppVersion` より新しい API は `requireApiVersion()` で分けて使う。設定画面は `getSettingDefinitions()`(1.13 以降)に書き、それより古い Obsidian では `display()` が同じ内容を表示する。
 
 ## File & folder conventions
 
